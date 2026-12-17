@@ -1,0 +1,22 @@
+# Dev-Instanz für die Android-Session. Wird über scripts/dev.sh zusammen mit ../docker-compose.yml geladen.
+# Nur HTTP auf 127.0.0.1:18480. Nur Testdaten (example.test).
+services:
+  einrichten:
+    environment:
+      OPENMAIL_MODUS: dev
+      TLS_MODE: selbstsigniert
+      # Nur Dev: Der Verwalter darf sich auch vom Rechner aus anmelden (Docker Desktop zeigt private Adressen).
+      ADMIN_NETZE: "10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 127.0.0.0/8"
+      EXTRA_ACCOUNTS: "${DEV_KONTEN:?}"
+  # In der Dev-Instanz gibt es keinen Proxy und kein TLS. Android spricht HTTP direkt mit Stalwart.
+  proxy:
+    profiles: ["nie"]
+  zertifikat:
+    environment:
+      TLS_MODE: selbstsigniert
+  stalwart:
+    environment:
+      # Adresse, die Stalwart in die JMAP-Session schreibt (apiUrl, uploadUrl, Push). Muss die Adresse sein, die der Client benutzt.
+      STALWART_PUBLIC_URL: "${DEV_URL:?}"
+    ports: !override
+      - "127.0.0.1:${DEV_PORT:-18480}:8080"

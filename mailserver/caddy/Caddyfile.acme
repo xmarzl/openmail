@@ -1,0 +1,66 @@
+# Reverse Proxy vor Stalwart (TLS_MODE=acme): Zertifikat für MAIL_HOSTNAME von Let's Encrypt (TLS-ALPN-01 auf 443).
+# Aufgaben des Proxys:
+#   1. TLS beenden und an Stalwart (Netz proxy_netz, Port 8080, per PROXY-Protokoll) weiterreichen.
+#   2. HTTP Basic (Authorization: Basic ...) immer ablehnen, ohne Ausnahme für Adressen. Bearer-Token (OAuth) geht durch.
+#      Skripte und Verwaltung sprechen direkt mit Stalwart im internen Werkzeug-Netz und gehen nicht über den Proxy.
+#   3. Auf Port 80 nur die ACME-Prüfung für das SMTP-Zertifikat von Stalwart weiterreichen, alles andere nach HTTPS umleiten.
+# Die echte Adresse des Clients geht per PROXY-Protokoll (v2) an Stalwart. Stalwart nimmt sie nur von diesem Proxy (feste Adresse im Netz proxy_netz).
+{
+	admin off
+	skip_install_trust
+	# Die Umleitung auf Port 80 steuert der Block unten selbst (mit Basic-Sperre und ACME-Weiterleitung).
+	auto_https disable_redirects
+	email {$ACME_EMAIL}
+	acme_ca {$ACME_DIRECTORY}
+	default_sni {$MAIL_HOSTNAME}
+}
+
+# Hinweis: Anfragen mit anderem Namen als MAIL_HOSTNAME (zum Beispiel per IP-Adresse) beantwortet der Proxy nicht.
+(stalwart) {
+	# Gesundheitsprüfung des Proxys selbst (Docker-Healthcheck). Sie fragt Stalwart nicht, denn Stalwart lehnt die
+	# Adresse 127.0.0.1 als weitergeleitete Client-Adresse ab.
+	handle /_proxy/health {
+		respond "ok" 200
+	}
+	handle {
+		@basic {
+			header_regexp Authorization (?i)^\s*basic\b
+		}
+		respond @basic "HTTP Basic ist nicht erlaubt. Bitte OAuth verwenden." 403
+		header Strict-Transport-Security "max-age=31536000"
+		reverse_proxy stalwart-proxy:8080 {
+			transport http {
+				proxy_protocol v2
+			}
+		}
+	}
+}
+
+{$MAIL_HOSTNAME} {
+	tls {
+		issuer acme {
+			disable_http_challenge
+		}
+	}
+	import stalwart
+}
+
+http://{$MAIL_HOSTNAME}, http://:80 {
+	# Auch auf Port 80 kein HTTP Basic (Stalwart wertet den Kopf sonst auch auf der Prüfadresse aus).
+	@basic {
+		header_regexp Authorization (?i)^\s*basic\b
+	}
+	handle @basic {
+		respond "HTTP Basic ist nicht erlaubt. Bitte OAuth verwenden." 403
+	}
+	handle /.well-known/acme-challenge/* {
+		reverse_proxy stalwart-proxy:8080 {
+			transport http {
+				proxy_protocol v2
+			}
+		}
+	}
+	handle {
+		redir https://{host}{uri} permanent
+	}
+}
