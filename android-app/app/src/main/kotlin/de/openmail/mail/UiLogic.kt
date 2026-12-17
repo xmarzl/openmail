@@ -1,0 +1,173 @@
+package de.openmail.mail
+
+import java.time.Instant
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/*
+ * Reine Logik der Oberfläche (ohne Android und Compose), damit sie per Unit-Test geprüft werden kann.
+ */
+
+// --- Ordner ---------------------------------------------------------------------------------------------------
+
+/** Anzeigename eines Ordners: bekannte Rollen deutsch, sonst der Name vom Server. */
+fun roleName(box: Mailbox): String = when (box.role) {
+    "inbox" -> "Posteingang"
+    "drafts" -> "Entwürfe"
+    "sent" -> "Gesendet"
+    "trash" -> "Papierkorb"
+    "junk" -> "Spam"
+    "archive" -> "Archiv"
+    else -> box.name
+}
+
+/** Reihenfolge im seitlichen Menü: Posteingang, Entwürfe, Gesendet, Archiv, Spam, Papierkorb, dann die übrigen. */
+fun roleOrder(role: String?): Int = when (role) {
+    "inbox" -> 0; "drafts" -> 1; "sent" -> 2; "archive" -> 3; "junk" -> 4; "trash" -> 5; else -> 6
+}
+
+fun sortMailboxes(boxes: List<Mailbox>): List<Mailbox> =
+    boxes.sortedWith(compareBy({ roleOrder(it.role) }, { it.sortOrder }, { it.name }))
+
+// --- Konten ---------------------------------------------------------------------------------------------------
+
+/** Eine Zeile der Kontoauswahl. [unread] null = Zahl unbekannt (Server hat dieses Konto nicht beantwortet). */
+data class AccountRow(val account: JmapAccount, val unread: Int?, val active: Boolean)
+
+/** Eigenes Konto zuerst, danach geteilte Postfächer alphabetisch. Das aktive Konto steht mit in der Liste. */
+fun accountRows(accounts: List<JmapAccount>, unread: Map<String, Int>, activeId: String?): List<AccountRow> =
+    accounts.distinctBy { it.id }
+        .sortedWith(compareBy<JmapAccount>({ !it.isPersonal }, { it.name.lowercase(Locale.ROOT) }, { it.id }))
+        .map { AccountRow(it, unread[it.id], it.id == activeId) }
+
+/** Summe der ungelesenen Mails im Posteingang über alle Konten (für die Glocke). */
+fun totalUnread(unread: Map<String, Int>): Int = unread.values.sumOf { it.coerceAtLeast(0) }
+
+/** Plakette der Glocke: höchstens „99+“. */
+fun badgeText(count: Int): String = if (count > 99) "99+" else count.toString()
+
+// --- Mehrfachauswahl ------------------------------------------------------------------------------------------
+
+/** Zustand der Mehrfachauswahl in der Nachrichtenliste. Unveränderlich, Reihenfolge der Auswahl bleibt erhalten. */
+data class MailSelection(val ids: Set<String> = emptySet()) {
+    val active: Boolean get() = ids.isNotEmpty()
+    val count: Int get() = ids.size
+
+    operator fun contains(id: String) = id in ids
+
+    /** Langes Drücken: beginnt die Auswahl mit dieser Zeile (oder fügt sie hinzu). */
+    fun start(id: String) = MailSelection(ids + id)
+
+    /** Tippen in der Auswahl: an- und abwählen. Fällt die letzte Zeile weg, endet die Auswahl. */
+    fun toggle(id: String) = MailSelection(if (id in ids) ids - id else ids + id)
+
+    fun selectAll(all: List<String>) = MailSelection(all.toCollection(LinkedHashSet()))
+
+    fun allSelected(all: List<String>) = all.isNotEmpty() && all.all { it in ids }
+
+    /** Entfernt Zeilen, die es nicht mehr gibt. */
+    fun prune(existing: Collection<String>): MailSelection {
+        val keep = existing.toSet()
+        return MailSelection(ids.filterTo(LinkedHashSet()) { it in keep })
+    }
+
+    fun clear() = MailSelection()
+}
+
+/** Was der Knopf „markieren“ in der Auswahl tut: sind alle schon gelesen, markiert er ungelesen, sonst gelesen. */
+fun markAsSeenTarget(selected: List<EmailSummary>): Boolean = selected.any { !it.seen }
+
+/**
+ * Stellt gelöschte Zeilen an ihrer alten Stelle wieder her. [before] ist die Liste vor dem Löschen,
+ * [current] die jetzige Liste (kann inzwischen länger sein, zum Beispiel durch Nachladen).
+ */
+fun reinsertRows(before: List<EmailSummary>, current: List<EmailSummary>, removed: List<EmailSummary>): List<EmailSummary> {
+    val present = (current.map { it.id } + removed.map { it.id }).toSet()
+    val byId = (before + current + removed).associateBy { it.id }
+    val ordered = before.map { it.id }.filter { it in present }
+    val rest = current.map { it.id }.filter { it !in ordered }
+    // Aktuelle Werte (zum Beispiel „gelesen“) haben Vorrang vor dem Stand von vorher.
+    val now = current.associateBy { it.id }
+    return (ordered + rest).mapNotNull { now[it] ?: byId[it] }
+}
+
+// --- Absenderkreis ----------------------------------------------------------------------------------------------
+
+/** Anfangsbuchstabe des Absenders (Großbuchstabe), „?“ wenn der Name keinen Buchstaben oder keine Ziffer enthält. */
+fun initialOf(name: String): String {
+    var i = 0
+    while (i < name.length) {
+        val cp = name.codePointAt(i)
+        if (Character.isLetterOrDigit(cp)) return String(Character.toChars(cp)).uppercase(Locale.ROOT)
+        i += Character.charCount(cp)
+    }
+    return "?"
+}
+
+/** Anzahl der Kreisfarben. Die Oberfläche ordnet jedem Index eine Farbe zu. */
+const val AVATAR_COLORS = 8
+
+/** Stabiler Farbindex 0 bis [AVATAR_COLORS] minus 1 aus dem Namen (Groß-/Kleinschreibung egal). */
+fun avatarColorIndex(name: String): Int = Math.floorMod(name.trim().lowercase(Locale.ROOT).hashCode(), AVATAR_COLORS)
+
+// --- Datum ------------------------------------------------------------------------------------------------------
+
+private val TIME = DateTimeFormatter.ofPattern("HH:mm")
+private val DAY_MONTH = DateTimeFormatter.ofPattern("dd.MM.")
+private val FULL_DATE = DateTimeFormatter.ofPattern("dd.MM.yy")
+
+/** Kürzel für die Liste: heute die Uhrzeit, dieses Jahr „14.12.“, früher „14.12.25“. Unlesbares bleibt unverändert. */
+fun formatListDate(iso: String, now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()): String = try {
+    val t: ZonedDateTime = OffsetDateTime.parse(iso).atZoneSameInstant(zone)
+    val today = now.atZone(zone).toLocalDate()
+    when {
+        t.toLocalDate() == today -> t.format(TIME)
+        t.year == today.year -> t.format(DAY_MONTH)
+        else -> t.format(FULL_DATE)
+    }
+} catch (e: Exception) {
+    iso
+}
+
+// --- Speicheranzeige --------------------------------------------------------------------------------------------
+
+/**
+ * Text und Balken der Speicheranzeige. [fraction] null = kein Balken (keine Grenze bekannt).
+ * [critical] ab 90 Prozent: die Oberfläche färbt den Balken dann um.
+ */
+data class QuotaText(val text: String, val fraction: Float?, val percent: Int?, val critical: Boolean)
+
+const val QUOTA_CRITICAL_PERCENT = 90
+
+/** Bytes als „1,2 GB“, „10 GB“, „350 MB“. Eine Nachkommastelle, „,0“ entfällt. */
+fun formatQuotaBytes(bytes: Long): String {
+    val units = listOf("B", "KB", "MB", "GB", "TB")
+    var value = bytes.coerceAtLeast(0).toDouble()
+    var unit = 0
+    while (value >= 1024 && unit < units.lastIndex) { value /= 1024; unit++ }
+    if (unit == 0) return "${value.toLong()} B"
+    val rounded = String.format(Locale.GERMANY, "%.1f", value)
+    return (if (rounded.endsWith(",0")) rounded.dropLast(2) else rounded) + " " + units[unit]
+}
+
+fun formatQuota(info: QuotaInfo?): QuotaText {
+    if (info == null) return QuotaText("Speicherplatz: Der Server meldet kein Limit.", null, null, false)
+    val limit = info.limitBytes
+    if (limit == null || limit <= 0) return QuotaText("${formatQuotaBytes(info.usedBytes)} belegt", null, null, false)
+    val percent = Math.round(info.usedBytes.coerceAtLeast(0).toDouble() * 100.0 / limit).toInt()
+    return QuotaText(
+        text = "${formatQuotaBytes(info.usedBytes)} belegt von ${formatQuotaBytes(limit)}",
+        fraction = (info.usedBytes.toFloat() / limit.toFloat()).coerceIn(0f, 1f),
+        percent = percent,
+        critical = percent >= QUOTA_CRITICAL_PERCENT,
+    )
+}
+
+// --- Host-Anzeige -----------------------------------------------------------------------------------------------
+
+/** Nur der Host (mit Port, falls nicht Standard) für die Info-Zeile. Nie Pfad, nie Zugangsdaten. */
+fun hostOf(url: okhttp3.HttpUrl?): String =
+    if (url == null) "" else if (url.port == okhttp3.HttpUrl.defaultPort(url.scheme)) url.host else "${url.host}:${url.port}"

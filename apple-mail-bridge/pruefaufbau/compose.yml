@@ -1,0 +1,71 @@
+# Prüfaufbau M2a: Stalwart als Test-Mail-Server. Nur Testdaten. Start über `make test`.
+# Alle Host-Ports nur auf 127.0.0.1 im Bereich 18000-18999.
+# Passwörter kommen zur Laufzeit aus der Umgebung (lauf.sh), nie aus Dateien.
+name: mail-bridge-pruef
+
+x-stalwart: &stalwart
+  # Fester Tag plus Digest (Quelle: Docker Hub, 2026-12-04).
+  image: stalwartlabs/stalwart:v1.2.3@sha256:73444fbe4c57f17dd63eb0b602c3377d46089fc6887730e8eede34d7108d3191
+  labels:
+    projekt: mail-bridge
+  volumes:
+    - etc:/etc/stalwart
+    - daten:/var/lib/stalwart
+  # Der Healthcheck des Images greift auf einen festen Rückfall-Port zu. Hier abgeschaltet, lauf.sh wartet selbst.
+  healthcheck:
+    disable: true
+
+services:
+  # Schreibt config.json (nur der Datenspeicher). Alles Weitere liegt im Datenspeicher.
+  init:
+    <<: *stalwart
+    profiles: ["init"]
+    user: "0"
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        echo '{"@type":"RocksDb","path":"/var/lib/stalwart/"}' > /etc/stalwart/config.json
+        chown -R stalwart /etc/stalwart /var/lib/stalwart
+
+  # Phase 1: Recovery-Modus, nur Verwaltungs-HTTP auf dem Testport. Hier legt einrichten.py alles an.
+  setup:
+    <<: *stalwart
+    profiles: ["setup"]
+    environment:
+      STALWART_RECOVERY_MODE: "1"
+      STALWART_RECOVERY_ADMIN: "admin:${PA_ADMIN_PW:?}"
+      STALWART_RECOVERY_MODE_PORT: "${PA_HTTP_PORT:-18480}"
+    ports:
+      - "127.0.0.1:${PA_HTTP_PORT:-18480}:${PA_HTTP_PORT:-18480}"
+
+  # Phase 2: Normalbetrieb. Veröffentlicht werden nur HTTP und SMTP (Port 25 für den AUTH-Test).
+  # IMAP und Submission liegen im Container nur auf Loopback (siehe einrichten.py), POP3 und ManageSieve gibt es nicht.
+  stalwart:
+    <<: *stalwart
+    profiles: ["run"]
+    environment:
+      STALWART_RECOVERY_ADMIN: "admin:${PA_ADMIN_PW:?}"
+      STALWART_PUBLIC_URL: "http://127.0.0.1:${PA_HTTP_PORT:-18480}"
+    ports:
+      - "127.0.0.1:${PA_HTTP_PORT:-18480}:${PA_HTTP_PORT:-18480}"
+      - "127.0.0.1:${PA_SMTP_PORT:-18425}:25"
+
+  # Gegenstelle im selben Docker-Netz (für "von außen erreichbar?"). Kein Port nach außen.
+  probe:
+    <<: *stalwart
+    profiles: ["probe"]
+    volumes: []
+    entrypoint: ["sh"]
+
+volumes:
+  etc:
+    labels:
+      projekt: mail-bridge
+  daten:
+    labels:
+      projekt: mail-bridge
+
+networks:
+  default:
+    labels:
+      projekt: mail-bridge

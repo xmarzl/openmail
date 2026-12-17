@@ -1,0 +1,19 @@
+[package]
+name = "mailbridge-apple"
+description = "Mail-Bridge für macOS: lokaler IMAP- und SMTP-Dienst vor einem JMAP-Server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "mailbridge"
+path = "src/main.rs"
+
+[dependencies]
+kern.workspace = true
+imap-codec = "=2.0.0-alpha.10"
+base64 = "0.23"
+
+[dev-dependencies]
+serde_json = "1"

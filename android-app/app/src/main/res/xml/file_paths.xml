@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Nur dieser Unterordner des Cache-Verzeichnisses wird freigegeben. -->
+    <cache-path name="anhaenge" path="anhaenge/" />
+    <cache-path name="updates" path="updates/" />
+</paths>

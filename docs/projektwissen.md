@@ -1,0 +1,55 @@
+# Projektwissen OpenMail
+
+Stand: 14.12.2026.
+Sammelt, was über das Projekt bekannt ist. Quellen: `apple-mail-bridge/docs/`.
+
+## Ziel
+- Jeder Kunde bekommt einen eigenen Mail-Server (Stalwart) im eigenen Hoster-Konto (heute Hetzner).
+- IMAP, POP3 und Submission sind nach außen zu.
+- Zugriff nur über eigene Software mit sicherem Login.
+
+## Sicherer Login heißt mindestens
+- Kein Postfach-Passwort in einem Mail-Programm gespeichert.
+- Ein gestohlenes Passwort allein reicht nicht.
+- Jedes Gerät wird einzeln angemeldet und einzeln gesperrt.
+- Der Kunde ist Laie. Wenige Schritte bei der Anmeldung.
+
+## Entschieden (05.12.2026)
+- E1 Weg: Bridge plus Apps (volles Zielbild).
+- E2 Server: Stalwart Community, Version gepinnt.
+- E3 Protokoll: JMAP über HTTPS.
+- E4 Login: OAuth über Stalwart. Authelia und Authentik sollen anbindbar sein (P8 ungeprüft).
+- E5 Sprache für den gemeinsamen Kern: Rust.
+- E7 Verteilung: GitHub Releases, Open Source.
+- E8 Webmail: kein eigenes Webmail.
+- Offen: E6 (Recovery bei verlorenem Passkey), E9 (Lizenz).
+
+## Entschieden (14.12.2026)
+- Apple-Bridge ist pausiert.
+- Priorität 1: Stalwart-Server als fertiges Docker-Setup.
+- Priorität 2: Android-App.
+- Alle Bausteine liegen in diesem Repo als Unterordner.
+
+## Technischer Stand
+- Prüfaufbau mit Stalwart v1.2.3 im Container: `apple-mail-bridge/pruefaufbau/` (`make test`, 8 Tests grün).
+- Fester Image-Tag mit Digest: siehe `apple-mail-bridge/pruefaufbau/compose.yml`.
+- Prüfpunkte bestanden: P1 Gerät sperren per OAuth, P2 IMAP/POP3 von außen zu, P3 Lesen und Senden per JMAP, P7 App-Passwort je Gerät.
+- P6 teilweise (TOTP ja, Passkey nicht ohne Browser prüfbar).
+- Ungeprüft: P5 Reife von `imap-codec`/`imap-next` (Bridge), P8 externer OIDC-Login.
+- Grenzen des bisherigen Tests: ein Rechner, HTTP statt HTTPS, Test-Domain `example.test`.
+- Bridge-Kern (Rust): `apple-mail-bridge/kern` (JMAP-Client, OAuth Device Flow) und `apple-mail-bridge/mailbridge-apple`.
+- Android-Hinweis: Persönliches Play-Konto braucht 12 Tester über 14 Tage (`apple-mail-bridge/docs/recherche/plattformen-verteilung.md`).
+
+## Arbeitsregeln
+- Port 8080 nie belegen. Test-Ports nur auf 127.0.0.1 im Bereich 18000 bis 18999.
+- Alle Docker-Container, Volumes und Netze tragen ein Label, damit Aufräumen sicher geht.
+- Krypto nie selbst bauen. Login und Tokens macht Stalwart.
+- Fachliche Prüfpunkte nur protokollieren, nicht zurechtbiegen.
+- Rust liegt unter `~/.cargo/bin` und steht nicht im PATH.
+- GitHub-Zugriff und Push laufen über ein lokales Werkzeug des Inhabers, Anleitung nicht im Repo.
+- Push ohne git-Credentials über die Git-Data-API. Werkzeug: `tools/push-api.py`.
+
+## Offene Fragen
+- E6: Recovery bei verlorenem Passkey.
+- E9: Open-Source-Lizenz.
+- Gemeinsamer Kern: Android nutzt `apple-mail-bridge/kern` per UniFFI oder spricht JMAP nativ in Kotlin. Entscheidung liegt beim Android-Baustein.
