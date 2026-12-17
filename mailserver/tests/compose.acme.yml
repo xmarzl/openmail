@@ -1,0 +1,32 @@
+# ACME-Test: Pebble (Test-Zertifizierungsstelle von Let's Encrypt) im selben Docker-Netz.
+# Prüft die echte Ausstellung ohne Internet und ohne echte Domain:
+#   HTTPS: der Proxy (Caddy) holt sein Zertifikat per TLS-ALPN-01 auf 443.
+#   SMTP: Stalwart holt sein Zertifikat per HTTP-01, der Proxy reicht die Prüfung auf Port 80 durch.
+# Pebble: nur im Test. Vertrauen in Pebbles Test-CA nur in diesem Testprojekt (SSL_CERT_FILE).
+services:
+  pebble:
+    image: ghcr.io/letsencrypt/pebble@sha256:0c81f05db371f436c97fb894bd6d2ab8fc9c8e2ce40f8bef8a8e15941bcd75ef
+    command: ["-config", "/pebble-config.json"]
+    labels:
+      projekt: openmail
+    environment:
+      PEBBLE_VA_NOSLEEP: "1"
+    volumes:
+      - ${ACME_TEST_DIR:?}/pebble-config.json:/pebble-config.json:ro
+    networks:
+      default:
+        aliases: [pebble]
+  stalwart:
+    environment:
+      SSL_CERT_FILE: /minica.pem
+    volumes:
+      - ${ACME_TEST_DIR:?}/minica.pem:/minica.pem:ro
+  proxy:
+    environment:
+      SSL_CERT_FILE: /minica.pem
+    volumes:
+      - ${ACME_TEST_DIR:?}/minica.pem:/minica.pem:ro
+    networks:
+      default:
+        # Pebble prüft den Rechnernamen im selben Docker-Netz (Port 443 für den Proxy, Port 80 für Stalwart).
+        aliases: [mail.example.test]
