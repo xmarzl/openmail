@@ -93,6 +93,9 @@ defaultClientId=meine-client-id
 Alternativ beim Bauen: `-PdefaultMailUrl=... -PdefaultIssuerUrl=... -PdefaultClientId=...`.
 Debug-Builds nehmen die Datei automatisch. `./release.sh` ignoriert sie, außer mit `--privat`.
 
+Reihenfolge der Vorbelegung: zuerst die zuletzt benutzten Werte (nach erfolgreicher Anmeldung gemerkt, bleiben nach Update, Abmelden und Sperre), sonst die Vorgaben aus dem Build.
+Ein bewusst leerer Anmeldeserver bleibt leer, wenn er so gespeichert wurde. Eine bestehende Sitzung einer älteren Version wird beim ersten Start übernommen.
+
 ## Updates und Releases
 Die App prüft nur, wenn der Nutzer auf „Nach Updates suchen“ tippt (Anmeldeseite und Postfachliste, ganz unten).
 Quelle: `GET https://api.github.com/repos/xmarzl/openmail/releases/latest` ohne Token.
