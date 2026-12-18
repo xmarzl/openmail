@@ -234,9 +234,9 @@ class UiLogicTest {
         )
     }
 
-    @Test fun `Migration speichert Anmeldeserver leer wenn er dem Mailserver gleicht`() {
+    @Test fun `Migration speichert Anmeldeserver und dynamische Client-ID leer wenn der Mailserver selbst anmeldet`() {
         assertEquals(
-            Triple("http://127.0.0.1:18480/", "", "dyn-id"),
+            Triple("http://127.0.0.1:18480/", "", ""),
             loginFieldsFromSession("http://127.0.0.1:18480/", "http://127.0.0.1:18480/", "dyn-id"),
         )
     }

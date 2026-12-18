@@ -193,4 +193,5 @@ fun initialLoginFields(
  * Ist der Anmeldeserver gleich dem Mailserver (Stalwart meldet selbst an), bleibt er leer.
  */
 fun loginFieldsFromSession(serverUrl: String, issuerUrl: String, clientId: String): Triple<String, String, String> =
-    Triple(serverUrl, if (issuerUrl == serverUrl) "" else issuerUrl, clientId)
+    // Meldet der Mailserver selbst an (Stalwart), war die Client-ID dynamisch vergeben: Feld leer lassen, damit neu registriert wird.
+    if (issuerUrl == serverUrl) Triple(serverUrl, "", "") else Triple(serverUrl, issuerUrl, clientId)
