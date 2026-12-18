@@ -171,3 +171,26 @@ fun formatQuota(info: QuotaInfo?): QuotaText {
 /** Nur der Host (mit Port, falls nicht Standard) für die Info-Zeile. Nie Pfad, nie Zugangsdaten. */
 fun hostOf(url: okhttp3.HttpUrl?): String =
     if (url == null) "" else if (url.port == okhttp3.HttpUrl.defaultPort(url.scheme)) url.host else "${url.host}:${url.port}"
+
+// --- Anmeldefelder ----------------------------------------------------------------------------------------------
+
+/**
+ * Anfangswerte der Anmeldefelder (Mailserver, Anmeldeserver, Client-ID).
+ * Ein gespeicherter Wert gewinnt, wenn er nicht leer ist, sonst gilt die Vorgabe aus dem Build, je Feld einzeln.
+ * Ist [hasStoredLogin] gesetzt, gilt der gespeicherte Wert auch leer (z. B. Anmeldeserver bewusst leer).
+ */
+fun initialLoginFields(
+    stored: Triple<String, String, String>,
+    defaults: Triple<String, String, String>,
+    hasStoredLogin: Boolean = false,
+): Triple<String, String, String> {
+    fun pick(s: String, d: String) = if (hasStoredLogin || s.isNotEmpty()) s else d
+    return Triple(pick(stored.first, defaults.first), pick(stored.second, defaults.second), pick(stored.third, defaults.third))
+}
+
+/**
+ * Felder aus einer vorhandenen Sitzung (Migration älterer Versionen, die die Felder nicht speicherten).
+ * Ist der Anmeldeserver gleich dem Mailserver (Stalwart meldet selbst an), bleibt er leer.
+ */
+fun loginFieldsFromSession(serverUrl: String, issuerUrl: String, clientId: String): Triple<String, String, String> =
+    Triple(serverUrl, if (issuerUrl == serverUrl) "" else issuerUrl, clientId)

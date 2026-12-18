@@ -106,7 +106,7 @@ class MailViewModel(app: Application) : AndroidViewModel(app) {
     private val policy = container.policy
     private val settings = container.settings
 
-    private val _state = MutableStateFlow(UiState())
+    private val _state = MutableStateFlow(UiState(login = storedLoginState()))
     val state: StateFlow<UiState> = _state.asStateFlow()
     private val _events = MutableSharedFlow<UiEvent>(extraBufferCapacity = 8)
     val events: SharedFlow<UiEvent> = _events
@@ -121,8 +121,24 @@ class MailViewModel(app: Application) : AndroidViewModel(app) {
     private var viewKey = 0
     private var pending = 0
 
+    /** Anmeldefelder: zuletzt benutzte Werte, sonst die Vorgaben aus dem Build. */
+    private fun storedLoginState(): LoginState {
+        val (mail, issuer, clientId) = initialLoginFields(
+            stored = Triple(settings.lastLoginMail, settings.lastLoginIssuer, settings.lastLoginClientId),
+            defaults = Triple(BuildConfig.DEFAULT_MAIL_URL, BuildConfig.DEFAULT_ISSUER_URL, BuildConfig.DEFAULT_CLIENT_ID),
+            hasStoredLogin = settings.hasStoredLogin,
+        )
+        return LoginState(server = mail, issuer = issuer, clientId = clientId)
+    }
+
     init {
         val stored = runCatching { store.load() }.getOrNull()
+        if (stored != null && !settings.hasStoredLogin) {
+            // Update von einer Version, die die Felder nicht speicherte: aus der Sitzung übernehmen.
+            val (mail, issuer, clientId) = loginFieldsFromSession(stored.serverUrl, stored.issuerUrl, stored.clientId)
+            settings.saveLogin(mail, issuer, clientId)
+            _state.update { it.copy(login = storedLoginState()) }
+        }
         if (stored?.refreshToken != null || stored?.accessToken != null) {
             startSession(stored!!)
             if (jmap != null) {
@@ -155,6 +171,7 @@ class MailViewModel(app: Application) : AndroidViewModel(app) {
                 val tokens = oauth.awaitDevice(setup.endpoints, setup.clientId, code)
                 val stored = StoredSession(config.mailUrl.toString(), config.issuerUrl.toString(), setup.clientId, tokens.access, tokens.refresh)
                 store.save(stored)
+                settings.saveLogin(l.server.trim(), l.issuer.trim(), l.clientId.trim())
                 startSession(stored)
                 _state.update { it.copy(screen = Screen.Messages, login = LoginState(server = l.server, issuer = l.issuer, clientId = l.clientId), error = null) }
                 refresh()
@@ -188,7 +205,7 @@ class MailViewModel(app: Application) : AndroidViewModel(app) {
         store.clear()
         clearAttachmentCache()
         endSession()
-        _state.value = UiState(info = "Abgemeldet. Die Tokens sind auf diesem Gerät gelöscht.")
+        _state.value = UiState(login = storedLoginState(), info = "Abgemeldet. Die Tokens sind auf diesem Gerät gelöscht.")
     }
 
     /** Gemeinsamer Abbau bei Abmeldung und Sperre: Hintergrundprüfung, gemerkte IDs und Meldungen weg. */
@@ -231,7 +248,7 @@ class MailViewModel(app: Application) : AndroidViewModel(app) {
         store.clear()
         clearAttachmentCache()
         endSession()
-        _state.value = UiState(error = "Dieses Gerät ist am Server abgemeldet oder gesperrt. Bitte neu anmelden.")
+        _state.value = UiState(login = storedLoginState(), error = "Dieses Gerät ist am Server abgemeldet oder gesperrt. Bitte neu anmelden.")
     }
 
     // --- Laden -----------------------------------------------------------------------------------------------

@@ -191,4 +191,53 @@ class UiLogicTest {
         assertEquals("", hostOf(null))
         assertNotEquals(hostOf(a), hostOf(b))
     }
+
+    // --- Anmeldefelder ---
+
+    private val none = Triple("", "", "")
+    private val build = Triple("https://mail.example.com/", "https://auth.example.com/", "client-build")
+
+    @Test fun `nie gespeichert und Vorgabe gesetzt gilt die Vorgabe`() {
+        assertEquals(build, initialLoginFields(none, build, hasStoredLogin = false))
+    }
+
+    @Test fun `nie gespeichert und Vorgabe leer bleibt leer`() {
+        assertEquals(none, initialLoginFields(none, none, hasStoredLogin = false))
+    }
+
+    @Test fun `gespeicherter Wert gewinnt gegen die Vorgabe je Feld einzeln`() {
+        val stored = Triple("http://127.0.0.1:18480/", "", "mein-client")
+        // Ohne Flag: nur nicht leere Felder gewinnen, der leere Issuer fällt auf die Vorgabe zurück.
+        assertEquals(Triple("http://127.0.0.1:18480/", "https://auth.example.com/", "mein-client"), initialLoginFields(stored, build, hasStoredLogin = false))
+    }
+
+    @Test fun `gespeichert bei neutraler Vorgabe zeigt die gespeicherten Werte`() {
+        val stored = Triple("http://127.0.0.1:18480/", "", "")
+        assertEquals(stored, initialLoginFields(stored, none, hasStoredLogin = true))
+    }
+
+    @Test fun `bewusst leer gespeicherter Anmeldeserver bleibt leer trotz Vorgabe`() {
+        val stored = Triple("https://mail.example.test/", "", "")
+        assertEquals(stored, initialLoginFields(stored, build, hasStoredLogin = true))
+    }
+
+    @Test fun `gespeicherte Werte gewinnen auch gegen gesetzte Vorgaben`() {
+        val stored = Triple("https://mail.example.test/", "https://login.example.test/", "abc")
+        assertEquals(stored, initialLoginFields(stored, build, hasStoredLogin = true))
+        assertEquals(stored, initialLoginFields(stored, build, hasStoredLogin = false))
+    }
+
+    @Test fun `Migration übernimmt Sitzungswerte`() {
+        assertEquals(
+            Triple("https://mail.example.test/", "https://login.example.test/", "abc"),
+            loginFieldsFromSession("https://mail.example.test/", "https://login.example.test/", "abc"),
+        )
+    }
+
+    @Test fun `Migration speichert Anmeldeserver leer wenn er dem Mailserver gleicht`() {
+        assertEquals(
+            Triple("http://127.0.0.1:18480/", "", "dyn-id"),
+            loginFieldsFromSession("http://127.0.0.1:18480/", "http://127.0.0.1:18480/", "dyn-id"),
+        )
+    }
 }
