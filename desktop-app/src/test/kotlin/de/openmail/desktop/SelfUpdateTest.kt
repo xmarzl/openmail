@@ -25,7 +25,7 @@ class SelfUpdateTest {
         var cmd: List<String>? = null
         val r = startInstall(dmg, Os.MAC, mac, 4711, tmp.root, open = { error("darf nicht geöffnet werden") }, spawn = { cmd = it; true })
         assertEquals(InstallStart.RESTARTING, r)
-        assertEquals(listOf("/bin/sh", File(tmp.root, "update.sh").path, "4711", dmg.path, "/Applications/OpenMail.app"), cmd)
+        assertEquals(listOf("/bin/sh", File(tmp.root, "update.sh").path, "4711", dmg.path, File("/Applications/OpenMail.app").path), cmd)
         val script = File(tmp.root, "update.sh").readText()
         // Im Helfer steht kein Pfad: nichts aus einem Dateinamen kann als Befehl gelesen werden.
         assertFalse(script.contains(dmg.path))
