@@ -1,6 +1,6 @@
 # Projektwissen OpenMail
 
-Stand: 14.12.2026.
+Stand: 30.12.2026.
 Sammelt, was über das Projekt bekannt ist. Quellen: `apple-mail-bridge/docs/`.
 
 ## Ziel
@@ -30,6 +30,12 @@ Sammelt, was über das Projekt bekannt ist. Quellen: `apple-mail-bridge/docs/`.
 - Priorität 2: Android-App.
 - Alle Bausteine liegen in diesem Repo als Unterordner.
 
+## Entschieden (30.12.2026, Desktop-Session, änderbar durch den Inhaber)
+- Desktop-App für macOS und Windows aus einem Quelltext: `desktop-app/` (Kotlin, Compose Multiplatform).
+- Sie nutzt den Protokoll-Kern der Android-App, ohne Kopie. Begründung: `desktop-app/docs/adr-desktop.md`.
+- Der Ordner `mailserver/` bleibt. Er enthält nicht Stalwart selbst, sondern die Einrichtung (Docker-Setup, geschlossene Ports, Tests).
+- Am Server braucht die Desktop-App nichts Zusätzliches. Stalwart bringt JMAP und OAuth mit.
+
 ## Technischer Stand
 - Prüfaufbau mit Stalwart v1.2.3 im Container: `apple-mail-bridge/pruefaufbau/` (`make test`, 8 Tests grün).
 - Fester Image-Tag mit Digest: siehe `apple-mail-bridge/pruefaufbau/compose.yml`.
@@ -49,7 +55,14 @@ Sammelt, was über das Projekt bekannt ist. Quellen: `apple-mail-bridge/docs/`.
 - GitHub-Zugriff und Push laufen über ein lokales Werkzeug des Inhabers, Anleitung nicht im Repo.
 - Push ohne git-Credentials über die Git-Data-API. Werkzeug: `tools/push-api.py`.
 
+## Stand der Branches (30.12.2026)
+- `main`: erster Stand.
+- `server`: Server-Baustein (Draft-PR #1), noch nicht auf `main`.
+- `android`: 5 neuere Commits der Android-App, noch nicht auf `main`.
+- `claude/happy-knuth-gql1dj`: Desktop-App, baut auf `android` auf.
+
 ## Offene Fragen
+- Desktop: Signatur für macOS und Windows, erster Start auf echten Geräten, gemeinsame Release-Nummern für Android und Desktop.
 - E6: Recovery bei verlorenem Passkey.
 - E9: Open-Source-Lizenz.
 - Gemeinsamer Kern: Android nutzt `apple-mail-bridge/kern` per UniFFI oder spricht JMAP nativ in Kotlin. Entscheidung liegt beim Android-Baustein.

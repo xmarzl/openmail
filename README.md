@@ -13,7 +13,7 @@ Jedes Gerät meldet sich einzeln an und lässt sich einzeln sperren.
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED)
 ![Lizenz](https://img.shields.io/badge/Lizenz-offen%20(E9)-lightgrey)
 
-[Server](./mailserver) · [Android](./android-app) · [iOS](./ios-app) · [Bridges](#bridges) · [Desktop](#desktop-apps) · [Sicherheit](#sicherheit) · [Dokumentation](#dokumentation)
+[Server](./mailserver) · [Android](./android-app) · [iOS](./ios-app) · [Bridges](#bridges) · [Desktop](./desktop-app) · [Sicherheit](#sicherheit) · [Dokumentation](#dokumentation)
 
 </div>
 
@@ -84,12 +84,14 @@ Die Bridge übersetzt zu JMAP und meldet sich per OAuth am Server an.
 
 ### Desktop-Apps
 
-Eigene Mail-Programme, die JMAP direkt sprechen. Keine Bridge nötig.
+Eigenes Mail-Programm, das JMAP direkt spricht. Keine Bridge nötig.
+macOS und Windows teilen sich einen Quelltext und sehen aus wie die Android-App.
 
 | Baustein | Was er tut | Stand |
 |---|---|---|
-| **[apple-desktop-app](./apple-desktop-app)** | Mail-Programm für macOS. | geplant |
-| **[windows-desktop-app](./windows-desktop-app)** | Mail-Programm für Windows. | geplant |
+| **[desktop-app](./desktop-app)** | Mail-Programm für macOS und Windows (Kotlin, Compose Multiplatform). Nutzt den Protokoll-Kern der Android-App. | Version 0.1.0, Tests grün, auf echten Geräten noch ungeprüft |
+| **[apple-desktop-app](./apple-desktop-app)** | Verweis auf `desktop-app`, Offenes nur für macOS. | siehe `desktop-app` |
+| **[windows-desktop-app](./windows-desktop-app)** | Verweis auf `desktop-app`, Offenes nur für Windows. | siehe `desktop-app` |
 
 ## Schnellstart Server
 
