@@ -1,0 +1,59 @@
+# Baut und testet die Desktop-App auf macOS und Windows und hängt die Pakete als Artefakte an den Lauf.
+# Die Pakete sind nicht signiert. Es wird nichts veröffentlicht.
+name: Desktop-App
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "desktop-app/**"
+      - "android-app/app/src/main/kotlin/de/openmail/mail/**"
+      - "android-app/app/src/test/kotlin/de/openmail/mail/**"
+      - ".github/workflows/desktop.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  paket:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            task: packageDmg
+            ordner: dmg
+          - os: windows-latest
+            task: packageMsi
+            ordner: msi
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Tests
+        run: ./gradlew test -Pneutral=true
+      - name: Paket bauen
+        run: ./gradlew ${{ matrix.task }} -Pneutral=true
+      - name: Prüfsumme
+        run: |
+          cd build/compose/binaries/main/${{ matrix.ordner }}
+          for f in *; do
+            if command -v sha256sum >/dev/null; then sha256sum "$f" > "$f.sha256"; else shasum -a 256 "$f" > "$f.sha256"; fi
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openmail-${{ matrix.ordner }}
+          path: desktop-app/build/compose/binaries/main/${{ matrix.ordner }}/*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: testbericht-${{ matrix.ordner }}
+          path: desktop-app/build/reports/tests/
