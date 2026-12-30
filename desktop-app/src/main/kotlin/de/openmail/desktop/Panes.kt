@@ -1,0 +1,353 @@
+package de.openmail.desktop
+
+import androidx.compose.foundation.VerticalScrollbar
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.rememberScrollbarAdapter
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import de.openmail.mail.formatDate
+import de.openmail.mail.formatQuota
+import de.openmail.mail.formatSize
+
+// --- Update ------------------------------------------------------------------------------------------------
+
+@Composable
+fun UpdateCard(state: UpdateState, c: MailController, modifier: Modifier = Modifier, showVersion: Boolean = true) {
+    Column(modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (showVersion) Text("Version ${BuildInfo.VERSION_NAME}", style = MaterialTheme.typography.bodySmall)
+        when (state) {
+            UpdateState.Idle -> TextButton(onClick = c::checkUpdate) { Text("Nach Updates suchen") }
+            UpdateState.Checking -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                Text("Suche nach Updates ...")
+            }
+            is UpdateState.UpToDate -> {
+                Text("Diese Version ist aktuell.")
+                TextButton(onClick = c::checkUpdate) { Text("Erneut suchen") }
+            }
+            is UpdateState.Available -> {
+                Text("Neue Version ${state.info.version} verfügbar (${formatSize(state.info.size)}).", fontWeight = FontWeight.Bold)
+                if (state.info.notes.isNotBlank()) Text(state.info.notes, style = MaterialTheme.typography.bodySmall, maxLines = 6, overflow = TextOverflow.Ellipsis)
+                Button(onClick = c::installUpdate) { Text("Herunterladen und Installation öffnen") }
+            }
+            is UpdateState.Downloading -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                Text("Lade ${state.info.version} herunter ...")
+            }
+            is UpdateState.Failed -> {
+                Text(state.message, color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = c::checkUpdate) { Text("Erneut versuchen") }
+            }
+        }
+    }
+}
+
+// --- Login -------------------------------------------------------------------------------------------------
+
+@Composable
+fun LoginPane(state: UiState, c: MailController, modifier: Modifier = Modifier) {
+    val login = state.login
+    // Die beiden Zusatzfelder braucht nur, wer einen eigenen Anmeldeserver hat. Sind sie belegt, stehen sie offen.
+    var advanced by remember { mutableStateOf(login.issuer.isNotBlank() || login.clientId.isNotBlank()) }
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            Modifier.widthIn(max = 460.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 48.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text("OpenMail", style = MaterialTheme.typography.headlineLarge)
+            Text("Anmeldung über Ihren Mail-Server. Es wird kein Postfach-Passwort auf dem Gerät gespeichert.")
+            if (!state.persistent) {
+                Text(
+                    "Kein Schlüsselbund des Systems gefunden. Die Anmeldung gilt nur, bis die App beendet wird.",
+                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            val code = login.code
+            if (code == null) {
+                val go = KeyboardActions(onDone = { c.startLogin() })
+                val done = KeyboardOptions(imeAction = ImeAction.Done)
+                OutlinedTextField(
+                    value = login.server,
+                    onValueChange = c::setServer,
+                    label = { Text("Mailserver") },
+                    placeholder = { Text("mail.example.com") },
+                    singleLine = true,
+                    enabled = !login.busy,
+                    keyboardOptions = done, keyboardActions = go,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                TextButton(onClick = { advanced = !advanced }) {
+                    Text("Erweitert")
+                    Icon(Icons.Default.ArrowDropDown, null, Modifier.rotate(if (advanced) 180f else 0f))
+                }
+                if (advanced) {
+                    OutlinedTextField(
+                        value = login.issuer,
+                        onValueChange = c::setIssuer,
+                        label = { Text("Anmeldeserver (leer = Mailserver)") },
+                        placeholder = { Text("auth.example.com") },
+                        singleLine = true,
+                        enabled = !login.busy,
+                        keyboardOptions = done, keyboardActions = go,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = login.clientId,
+                        onValueChange = c::setClientId,
+                        label = { Text("Client-ID (leer = automatisch)") },
+                        singleLine = true,
+                        enabled = !login.busy,
+                        keyboardOptions = done, keyboardActions = go,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                Button(onClick = c::startLogin, enabled = !login.busy && login.server.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                    Text("Anmelden")
+                }
+                if (login.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            } else {
+                Text("Bestätigen Sie die Anmeldung im Browser mit diesem Code:")
+                SelectionContainer { Text(code.userCode, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold) }
+                Button(onClick = c::openVerification, modifier = Modifier.fillMaxWidth()) { Text("Anmeldeseite öffnen") }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                    Text("Warte auf Bestätigung ...")
+                }
+                OutlinedButton(onClick = c::cancelLogin, modifier = Modifier.fillMaxWidth()) { Text("Abbrechen") }
+            }
+            HorizontalDivider()
+            UpdateCard(state.update, c)
+        }
+    }
+}
+
+// --- Rechte Spalte -----------------------------------------------------------------------------------------
+
+@Composable
+fun EmptyPane() {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text("Keine Nachricht ausgewählt", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun ReadingPane(state: UiState, c: MailController) {
+    val d = state.detail
+    Column(Modifier.fillMaxSize()) {
+        TopAppBar(
+            title = { Text("Nachricht", maxLines = 1) },
+            navigationIcon = { IconButton(onClick = c::closePane) { Icon(Icons.Default.Close, "Schließen") } },
+            actions = { if (d != null) IconButton(onClick = { c.deleteCurrent() }) { Icon(Icons.Default.Delete, "Löschen") } },
+        )
+        Progress(state.busy)
+        if (d == null) return@Column
+        val scroll = rememberScrollState()
+        Box(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 24.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SelectionContainer {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(d.subject.ifEmpty { "(kein Betreff)" }, style = MaterialTheme.typography.titleLarge)
+                        Text("Von: " + d.from.joinToString(", ") { it.full() }, style = MaterialTheme.typography.bodySmall)
+                        if (d.to.isNotEmpty()) Text("An: " + d.to.joinToString(", ") { it.full() }, style = MaterialTheme.typography.bodySmall)
+                        if (d.cc.isNotEmpty()) Text("Cc: " + d.cc.joinToString(", ") { it.full() }, style = MaterialTheme.typography.bodySmall)
+                        Text(formatDate(d.receivedAt), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { c.reply(false) }) { Text("Antworten") }
+                    if (d.to.size + d.cc.size > 1) OutlinedButton(onClick = { c.reply(true) }) { Text("Allen antworten") }
+                    OutlinedButton(onClick = { c.toggleSeen() }) { Text(if (d.seen) "Ungelesen" else "Gelesen") }
+                }
+                HorizontalDivider()
+                val text = d.text
+                val html = d.html
+                when {
+                    text != null -> SelectionContainer { Text(text) }
+                    html != null -> {
+                        // Kein Browser in der App: HTML wird zu Text. Nichts wird nachgeladen, nichts ausgeführt.
+                        val plain = remember(d.id, html) { htmlToText(html) }
+                        Text("HTML-Nachricht, als Text dargestellt.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        SelectionContainer { Text(plain.ifEmpty { "(kein Text)" }) }
+                    }
+                    else -> Text("(kein Text)")
+                }
+                if (d.attachments.isNotEmpty()) {
+                    HorizontalDivider()
+                    Text("Anhänge", style = MaterialTheme.typography.titleSmall)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        d.attachments.forEach { a ->
+                            AssistChip(onClick = { c.saveAttachment(a) }, label = { Text("${a.name} (${formatSize(a.size)})") })
+                        }
+                    }
+                    Text("Ein Klick speichert den Anhang im Ordner Downloads.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Spacer(Modifier.height(24.dp))
+            }
+            VerticalScrollbar(rememberScrollbarAdapter(scroll), Modifier.align(Alignment.CenterEnd).fillMaxHeight())
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ComposePane(pane: Pane.Composing, state: UiState, c: MailController) {
+    val draft = pane.draft
+    var to by remember(pane.key) { mutableStateOf(draft?.to?.joinToString(", ") { it.full() }.orEmpty()) }
+    var cc by remember(pane.key) { mutableStateOf(draft?.cc?.joinToString(", ") { it.full() }.orEmpty()) }
+    var subject by remember(pane.key) { mutableStateOf(draft?.subject.orEmpty()) }
+    var body by remember(pane.key) { mutableStateOf(draft?.body.orEmpty()) }
+    Column(Modifier.fillMaxSize()) {
+        TopAppBar(
+            title = { Text("Neue Nachricht") },
+            navigationIcon = { IconButton(onClick = c::closePane) { Icon(Icons.Default.Close, "Verwerfen") } },
+            actions = { Button(onClick = { c.send(to, cc, subject, body, draft) }, enabled = !state.busy, modifier = Modifier.padding(end = 12.dp)) { Text("Senden") } },
+        )
+        Progress(state.busy)
+        Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(to, { to = it }, label = { Text("An") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(cc, { cc = it }, label = { Text("Cc") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(subject, { subject = it }, label = { Text("Betreff") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(body, { body = it }, label = { Text("Nachricht") }, modifier = Modifier.fillMaxWidth().weight(1f))
+        }
+    }
+}
+
+// --- Einstellungen -----------------------------------------------------------------------------------------
+
+@Composable
+private fun SectionTitle(text: String) = Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun SettingsPane(state: UiState, c: MailController) {
+    val s = state.settings
+    Column(Modifier.fillMaxSize()) {
+        TopAppBar(
+            title = { Text("Einstellungen") },
+            navigationIcon = { IconButton(onClick = c::closePane) { Icon(Icons.Default.Close, "Schließen") } },
+        )
+        Column(
+            Modifier.widthIn(max = 640.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            // Benachrichtigungen
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(value = s.notificationsOn, role = Role.Switch, onValueChange = c::setNotifications),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Text("Benachrichtigungen bei neuen Nachrichten", Modifier.weight(1f))
+                Switch(checked = s.notificationsOn, onCheckedChange = null)
+            }
+            Text(
+                "Geprüft wird, solange OpenMail geöffnet ist. Die Meldung nennt nur die Anzahl, nie Absender oder Betreff.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SectionTitle("Prüfintervall")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DesktopSettings.ALLOWED_INTERVALS.forEach { minutes ->
+                    FilterChip(
+                        selected = s.intervalMinutes == minutes,
+                        onClick = { c.setInterval(minutes) },
+                        label = { Text(if (minutes == 1) "1 Minute" else "$minutes Minuten", maxLines = 1, softWrap = false) },
+                        enabled = s.notificationsOn,
+                    )
+                }
+            }
+            OutlinedButton(onClick = { c.checkNow() }, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text("Jetzt auf neue Nachrichten prüfen")
+            }
+            HorizontalDivider()
+
+            // Speicher (Hauptkonto)
+            val q = formatQuota(state.quota)
+            val fraction = q.fraction
+            if (state.quotaLoaded) {
+                if (fraction != null) {
+                    SectionTitle("Speicher")
+                    Text(q.text)
+                    LinearProgressIndicator(
+                        progress = { fraction },
+                        color = if (q.critical) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text("${q.percent} %", style = MaterialTheme.typography.bodySmall, color = if (q.critical) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    Text(if (state.quota == null) q.text else "Speicherplatz: ${q.text}")
+                }
+            } else {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+            HorizontalDivider()
+
+            // Updates
+            SectionTitle("Updates")
+            UpdateCard(state.update, c, showVersion = false)
+            HorizontalDivider()
+
+            // Info
+            SectionTitle("Info")
+            Text("Version ${BuildInfo.VERSION_NAME}")
+            if (state.mailHost.isNotEmpty()) Text("Mailserver: ${state.mailHost}")
+            if (state.issuerHost.isNotEmpty()) Text("Anmeldeserver: ${state.issuerHost}")
+            Text(
+                if (state.persistent) "Anmeldung: im Schlüsselbund des Systems gespeichert. Kein Postfach-Passwort auf diesem Gerät."
+                else "Anmeldung: nur im Arbeitsspeicher (kein Schlüsselbund gefunden).",
+            )
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
