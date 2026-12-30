@@ -2,7 +2,7 @@
 
 Mail-App für Android. Spricht JMAP gegen den Stalwart-Server aus `../mailserver/`. Kotlin, Jetpack Compose, minSdk 26.
 
-Stand: 17.12.2026. Priorität 2 im Projekt. Nur Testdaten.
+Stand: 30.12.2026. Priorität 2 im Projekt. Nur Testdaten.
 
 ## Funktionen
 - Anmeldung per OAuth Device Flow gegen Stalwart. Kein Postfach-Passwort auf dem Gerät.
@@ -12,8 +12,8 @@ Stand: 17.12.2026. Priorität 2 im Projekt. Nur Testdaten.
 - Seitliches Menü (Tippen auf das Symbol oder Wischen von links): Ordner mit Zähler, Einstellungen, ganz unten Abmelden.
 - Nachrichtenliste mit Nachladen und manuellem Aktualisieren. Wischen nach links löscht (mit „Rückgängig“, im Papierkorb endgültig). Langes Drücken startet die Mehrfachauswahl (Alle auswählen, gelesen/ungelesen, Löschen).
 - Glocke: Liste „Neue Nachrichten“ über alle Konten, Tippen öffnet die Mail im richtigen Konto.
-- Einstellungen: Benachrichtigungen an/aus (fragt ab Android 13 die Berechtigung), Prüfintervall, „Jetzt prüfen“, Speicheranzeige, Updates, Info.
-- Nachricht lesen (Klartext bevorzugt, HTML ohne JavaScript und ohne Netzzugriff).
+- Einstellungen in Abschnitten: Benachrichtigungen (an/aus, fragt ab Android 13 die Berechtigung, Prüfintervall, „Jetzt prüfen“), Speicher, Updates (zwei Schalter und manuelle Suche), Info.
+- Nachricht lesen: Textteil neu umbrochen, Zitate eingerückt, lange zitierte Vorgängermail eingeklappt, Links anklickbar mit Rückfrage. HTML ohne JavaScript und ohne Netzzugriff. Siehe Abschnitt „Mailansicht“.
 - Anhänge anzeigen und mit einer passenden App öffnen.
 - Schreiben, Senden, Antworten, Allen antworten.
 - Als gelesen oder ungelesen markieren, auch mehrere Mails auf einmal.
@@ -21,8 +21,20 @@ Stand: 17.12.2026. Priorität 2 im Projekt. Nur Testdaten.
 - Benachrichtigungen über neue Mails (Hintergrundprüfung per WorkManager, kein Google-Push), siehe Abschnitt „Benachrichtigungen“.
 - Ungelesen-Zähler je Konto und eine Liste der ungelesenen Mails über alle Konten.
 - Speicheranzeige (belegt/Grenze) in den Einstellungen, siehe Abschnitt „Speicheranzeige“.
-- Update auf Nachfrage: sucht Releases auf GitHub, lädt die APK, prüft die SHA-256 und übergibt sie dem Android-Installer.
+- Updates: automatische Suche (täglich und beim Start, abschaltbar), auf Wunsch automatisches Laden und Installieren, dazu die manuelle Suche. Quelle sind Releases auf GitHub. Die APK wird nur mit passender SHA-256 installiert.
 - Nicht enthalten: Sofort-Push, Offline-Cache, Suche, Anhänge beim Senden.
+
+## Mailansicht
+Stand 30.12.2026. Gebaut und per Unit-Test geprüft. Auf Emulator und Gerät ungeprüft.
+
+- Kopf: Betreff groß, Absender mit Kreis, Name und Adresse, Datum. Die Empfänger stehen als Kurzfassung („an mich, Anna und 2 weitere“). Tippen klappt Von, Antwort an, An, Cc und Datum auf.
+- Aktionen: oben rechts gelesen/ungelesen und Löschen. Unten eine feste Leiste mit „Antworten“ und, bei mehreren Empfängern, „Allen antworten“.
+- Text: `parseMailText` fügt harte Umbrüche zusammen (Zeilen mit Leerzeichen am Ende, sonst nur „fast volle“ Zeilen einer fest umbrochenen Mail). Leerzeilen trennen Absätze. Listen, Grußformel und Signatur bleiben eigene Zeilen. Führende Tabs entfallen. Der Text ist auswählbar.
+- Zitate: `>` entfällt, die Ebene wird als Einrückung mit linker Linie und gedämpfter Farbe gezeigt. Ein langes Zitat (ab 5 Absätzen oder 600 Zeichen) ist eingeklappt hinter „Zitierten Text anzeigen“.
+- Links: http, https, `www.` und Mailadressen sind anklickbar. Fußnoten wie `Seite [1]` mit Block `Links:` am Ende werden aufgelöst: Das Wort vor `[1]` wird zum Link, der Block entfällt. Ist der Block nicht eindeutig, bleibt der Text unverändert.
+- Ein Tipp öffnet nie direkt. Eine eigene Karte am unteren Rand zeigt den Host und die vollständige Adresse, warnt bei `http` und bietet „Öffnen“, „Kopieren“ und „Abbrechen“. `mailto:` öffnet das eigene Schreiben-Fenster. Andere Schemata werden abgelehnt.
+- HTML: Hat die Mail einen Textteil, wird er gezeigt. Darunter steht der Umschalter „Original-Ansicht (HTML)“. Nur-HTML-Mails gehen direkt in die gehärtete Ansicht (kein JavaScript, kein Netz, CSP, keine Remote-Bilder). Die Höhe folgt dem Inhalt. Im Dunkelmodus erzwingt die App helle Schrift. Link-Tipps laufen über dieselbe Karte.
+- Grenzen: Bei mehrwortigen Linktexten wird nur das letzte Wort vor `[1]` zum Link. Bilder aus dem Netz werden nie geladen. `_kursiv_` und `*fett*` bleiben als Zeichen stehen.
 
 ## Benachrichtigungen
 - Kein Google-Push (FCM). Android startet alle 15, 30 oder 60 Minuten (Standard 15, Minimum von WorkManager) eine kurze Prüfung, nur mit Netz und nur bei eingeschaltetem Schalter. Mails kommen also mit bis zu 15 Minuten Verzögerung, bei Doze später. Begründung und spätere Option: ADR Entscheidung 8.
@@ -59,7 +71,7 @@ Release (`./gradlew assembleRelease`) ist unsigniert. Signierschlüssel liegen n
 ```
 ./gradlew testDebugUnitTest
 ```
-Abgedeckt: Adress-Regeln, OAuth (Discovery, Registrierung, Device Flow, Refresh, Sperre), Token-Erneuerung unter Mutex, JMAP-Aufrufe (Postfächer, Liste, Lesen, Markieren, Löschen, Senden, Anhang, 401-Wiederholung, Sammelaktionen, Rückgängig, Ungelesen je Konto, Speicheranzeige), Neue-Mails-Erkennung, Benachrichtigungstexte, Formatierung und Antwort-Entwurf. Der Worker selbst wird im Emulator geprüft.
+Abgedeckt: Mailtext (Umbruch, Zitate, Listen, Fußnoten, Links, erlaubte Ziele, HTML-Rahmen), Update-Regeln und -Schalter, Adress-Regeln, OAuth (Discovery, Registrierung, Device Flow, Refresh, Sperre), Token-Erneuerung unter Mutex, JMAP-Aufrufe (Postfächer, Liste, Lesen, Markieren, Löschen, Senden, Anhang, 401-Wiederholung, Sammelaktionen, Rückgängig, Ungelesen je Konto, Speicheranzeige), Neue-Mails-Erkennung, Benachrichtigungstexte, Formatierung und Antwort-Entwurf. Der Worker selbst wird im Emulator geprüft.
 
 ### Integrationslauf gegen die Dev-Instanz
 Die Dev-Instanz baut die Server-Session (`../mailserver/dev/README.md`, `make dev-up` im Ordner `mailserver/`).
@@ -97,7 +109,22 @@ Reihenfolge der Vorbelegung: zuerst die zuletzt benutzten Werte (nach erfolgreic
 Ein bewusst leerer Anmeldeserver bleibt leer, wenn er so gespeichert wurde. Eine bestehende Sitzung einer älteren Version wird beim ersten Start übernommen.
 
 ## Updates und Releases
-Die App prüft nur, wenn der Nutzer auf „Nach Updates suchen“ tippt (Anmeldeseite und Postfachliste, ganz unten).
+Entscheidung des Inhabers vom 30.12.2026: Die App sucht selbst nach Updates. Vorher galt „nur auf Nachfrage“.
+
+Einstellungen, Abschnitt „Updates“:
+- „Automatisch nach Updates suchen“ (Vorgabe an): höchstens einmal täglich im Hintergrund (WorkManager, nur mit Netz) und beim App-Start (höchstens einmal je Stunde). Aus: keine Suche ohne Nachfrage.
+- „Updates automatisch laden und installieren“ (Vorgabe aus): Die Hintergrundsuche lädt die APK, prüft die SHA-256 und übergibt sie Android.
+- „Jetzt nach Updates suchen“: manuelle Suche, bleibt immer möglich (auch auf der Anmeldeseite).
+
+Fund ohne automatisches Installieren: ein Hinweis über der Nachrichtenliste („Update 0.3.0 verfügbar“) und eine Benachrichtigung „Update verfügbar“, je Version einmal. Sie nennt nur die Version. Sie erscheint nur, wenn Benachrichtigungen für die App erlaubt sind.
+
+Was Android ohne Play Store erlaubt:
+- Ab Android 12 darf eine App sich selbst ohne Rückfrage aktualisieren. Bedingungen: Berechtigung `UPDATE_PACKAGES_WITHOUT_USER_ACTION`, die App aktualisiert sich selbst, gleicher Signierschlüssel, und der Nutzer hat „Unbekannte Apps installieren“ für OpenMail einmal erlaubt. Die App bittet darum (`USER_ACTION_NOT_REQUIRED`). Ob Android zustimmt, entscheidet das Gerät. Manche Hersteller fragen trotzdem.
+- Android 8 bis 11: Das System fragt bei jedem Update nach.
+- Rückfall in beiden Fällen: Die Meldung „Update bereit“ öffnet die Rückfrage des Systems. Ist die App offen, erscheint die Rückfrage sofort.
+- Das Installieren beendet die App. Darum installiert die Hintergrundsuche nur, wenn die App nicht offen ist. Nach dem Update startet Android die App nicht neu. Die Meldung „OpenMail aktualisiert“ sagt, was geschehen ist. Die Zeitpläne werden neu angelegt (`AppUpdatedReceiver`).
+- Ungeprüft auf Emulator und Gerät: die ganze automatische Strecke (Zeitplan, Meldungen, Installieren ohne Rückfrage, Rückfall). Geprüft sind die Regeln per Unit-Test und der Bau. Die manuelle Strecke ist unverändert (Emulator-Prüfung, Punkt 25 der Prüfliste).
+
 Quelle: `GET https://api.github.com/repos/xmarzl/openmail/releases/latest` ohne Token.
 
 Voraussetzungen:
@@ -128,6 +155,7 @@ Kurz:
 - Keine Logs mit Tokens oder Mailinhalt.
 - Anhänge und Update-APK nur über `FileProvider`.
 - HTML-Mail ohne JavaScript, ohne Remote-Bilder.
+- Links öffnen erst nach Anzeige des vollständigen Ziels. Nur http, https, mailto.
 - `FLAG_SECURE`: keine Bildschirmfotos, keine Vorschau in den letzten Apps.
 
 ## Aufbau
@@ -138,17 +166,20 @@ app/src/main/kotlin/de/openmail/mail/
   TokenSource.kt      Token-Erneuerung unter Mutex, Sperr-Signal
   SecretStore.kt      Keystore-gestützter Token-Speicher
   JmapClient.kt       JMAP-Aufrufe
-  AppSettings.kt      Einstellungen (Benachrichtigungen, Prüfabstand)
+  AppSettings.kt      Einstellungen (Benachrichtigungen, Prüfabstand, Update-Schalter)
   NewMailDetector.kt  Merkt gemeldete Mail-IDs, erkennt neue Mails
-  Notifications.kt    Kanal, Meldungen, Sperrbildschirm privat
+  Notifications.kt    Kanäle, Meldungen (neue Mails, Updates), Sperrbildschirm privat
   MailSyncWorker.kt, MailSync.kt  Hintergrundprüfung (WorkManager)
+  UpdateSync.kt       Tägliche Update-Suche, Installer-Sitzung, Empfänger für das Ergebnis
   Model.kt, Format.kt Datenklassen, Formatierung, Antwort-Entwurf
-  UiLogic.kt          Reine Oberflächenlogik (Auswahl, Konten-Liste, Kreis, Datum, Speichertext)
+  MailText.kt         Mailtext aufbereiten: Absätze, Zitate, Links, Fußnoten, HTML-Rahmen (ohne Android)
+  UiLogic.kt          Reine Oberflächenlogik (Auswahl, Konten-Liste, Kreis, Datum, Speichertext, Empfängerzeile, Update-Regeln)
   MailViewModel.kt    Zustand und Abläufe
   MainActivity.kt     Fenster, seitliches Menü, Berechtigungsabfrage
   MailHome.kt         Startansicht: obere Leiste, Kontoauswahl, Liste, Menüinhalt
   SettingsScreen.kt   Einstellungen und „Neue Nachrichten“
-  Screens.kt          Anmeldung, Lesen, Schreiben, Update-Karte
+  ReadingScreen.kt    Lesen: Kopf, Text, Zitate, Anhänge, Link-Karte, gehärtete HTML-Ansicht
+  Screens.kt          Anmeldung, Schreiben, Update-Karte
 app/src/test/         Unit- und Integrationstests
 docs/                 ADR und Sicherheits-Prüfliste
 ```

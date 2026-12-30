@@ -36,6 +36,23 @@ data class SettingsUi(
     val intervalMinutes: Int = AppSettings.DEFAULT_INTERVAL,
     /** Der Nutzer hat die Berechtigung abgelehnt: die Oberfläche zeigt den Hinweis, wo man sie erlaubt. */
     val permissionDenied: Boolean = false,
+    /** Automatisch nach Updates suchen (täglich im Hintergrund und beim App-Start). */
+    val autoUpdateCheck: Boolean = true,
+    /** Gefundene Updates automatisch laden und installieren. */
+    val autoUpdateInstall: Boolean = false,
+    /** Was Android beim automatischen Installieren zulässt (Hinweistext unter dem Schalter). */
+    val installSupport: AutoInstallSupport = AutoInstallSupport.NEEDS_PERMISSION,
+)
+
+/** Zustand der Leseansicht. Wird beim Öffnen einer Mail zurückgesetzt. */
+data class ReadingUi(
+    /** Original-Ansicht (HTML) statt Textteil, wenn die Mail beide Teile hat. */
+    val showHtml: Boolean = false,
+    /** Aufgeklappte lange Zitate (Index des Abschnitts aus [segmentBody]). */
+    val expandedQuotes: Set<Int> = emptySet(),
+    val recipientsOpen: Boolean = false,
+    /** Angetippter Link. Die Oberfläche zeigt das vollständige Ziel und öffnet erst nach Bestätigung. */
+    val pendingLink: String? = null,
 )
 
 data class LoginState(
@@ -78,6 +95,7 @@ data class UiState(
     val mailHost: String = "",
     val issuerHost: String = "",
     val detail: EmailDetail? = null,
+    val reading: ReadingUi = ReadingUi(),
     val busy: Boolean = false,
     val error: String? = null,
     val info: String? = null,
@@ -146,6 +164,8 @@ class MailViewModel(app: Application) : AndroidViewModel(app) {
                 refresh()
             }
         }
+        refreshSettings()
+        autoCheckUpdate()
     }
 
     // --- Login -----------------------------------------------------------------------------------------------
@@ -205,7 +225,8 @@ class MailViewModel(app: Application) : AndroidViewModel(app) {
         store.clear()
         clearAttachmentCache()
         endSession()
-        _state.value = UiState(login = storedLoginState(), info = "Abgemeldet. Die Tokens sind auf diesem Gerät gelöscht.")
+        _state.value = UiState(login = storedLoginState(), update = _state.value.update, info = "Abgemeldet. Die Tokens sind auf diesem Gerät gelöscht.")
+        refreshSettings()
     }
 
     /** Gemeinsamer Abbau bei Abmeldung und Sperre: Hintergrundprüfung, gemerkte IDs und Meldungen weg. */
@@ -248,7 +269,8 @@ class MailViewModel(app: Application) : AndroidViewModel(app) {
         store.clear()
         clearAttachmentCache()
         endSession()
-        _state.value = UiState(login = storedLoginState(), error = "Dieses Gerät ist am Server abgemeldet oder gesperrt. Bitte neu anmelden.")
+        _state.value = UiState(login = storedLoginState(), update = _state.value.update, error = "Dieses Gerät ist am Server abgemeldet oder gesperrt. Bitte neu anmelden.")
+        refreshSettings()
     }
 
     // --- Laden -----------------------------------------------------------------------------------------------
@@ -380,7 +402,7 @@ class MailViewModel(app: Application) : AndroidViewModel(app) {
     // --- Lesen -----------------------------------------------------------------------------------------------
 
     fun openMessage(summary: EmailSummary) {
-        _state.update { it.copy(screen = Screen.Reading(summary.id), detail = null) }
+        _state.update { it.copy(screen = Screen.Reading(summary.id), detail = null, reading = ReadingUi()) }
         op {
             val client = jmap ?: return@op
             val d = client.email(summary.id)
@@ -411,6 +433,45 @@ class MailViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
         refreshBoxCounts()
+    }
+
+    // --- Leseansicht: Umschalter und Links -------------------------------------------------------------------
+
+    private fun reading(change: (ReadingUi) -> ReadingUi) = _state.update { it.copy(reading = change(it.reading)) }
+
+    fun toggleHtml() = reading { it.copy(showHtml = !it.showHtml) }
+    fun toggleRecipients() = reading { it.copy(recipientsOpen = !it.recipientsOpen) }
+    fun toggleQuote(index: Int) = reading {
+        it.copy(expandedQuotes = if (index in it.expandedQuotes) it.expandedQuotes - index else it.expandedQuotes + index)
+    }
+
+    /** Tippen auf einen Link öffnet nichts. Erst zeigt die Oberfläche das vollständige Ziel. Nur http, https, mailto. */
+    fun requestLink(url: String) {
+        if (_state.value.screen !is Screen.Reading) return
+        if (!isAllowedLink(url)) return fail("Dieser Link wird nicht geöffnet (nur http, https und mailto).")
+        reading { it.copy(pendingLink = url) }
+    }
+
+    fun dismissLink() = reading { it.copy(pendingLink = null) }
+
+    /** Bestätigt: Web-Adressen gehen an den Browser, `mailto:` öffnet das eigene Schreiben-Fenster. */
+    fun openPendingLink() {
+        val url = _state.value.reading.pendingLink ?: return
+        dismissLink()
+        if (!isAllowedLink(url)) return
+        if (url.startsWith("mailto:", ignoreCase = true)) {
+            val to = mailtoAddresses(url).map { Address(null, it) }
+            if (to.isEmpty()) return fail("Die Adresse ist ungültig.")
+            compose(OutgoingMail(to = to, subject = "", body = ""))
+        } else {
+            _events.tryEmit(UiEvent.OpenUrl(url))
+        }
+    }
+
+    /** [announce]: eigene Meldung zeigen. Ab Android 13 bestätigt das System das Kopieren selbst. */
+    fun linkCopied(announce: Boolean) {
+        dismissLink()
+        if (announce) _state.update { it.copy(info = "Adresse kopiert") }
     }
 
     fun deleteCurrent() = op {
@@ -618,6 +679,12 @@ class MailViewModel(app: Application) : AndroidViewModel(app) {
                     notificationsOn = settings.notificationsEnabled && Notifications.canNotify(app),
                     intervalMinutes = settings.syncIntervalMinutes,
                     permissionDenied = it.settings.permissionDenied && !Notifications.canNotify(app),
+                    autoUpdateCheck = settings.autoUpdateCheck,
+                    autoUpdateInstall = settings.autoUpdateInstall,
+                    installSupport = autoInstallSupport(
+                        android.os.Build.VERSION.SDK_INT,
+                        runCatching { app.packageManager.canRequestPackageInstalls() }.getOrDefault(false),
+                    ),
                 ),
             )
         }
@@ -676,7 +743,45 @@ class MailViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // --- Update auf Nachfrage --------------------------------------------------------------------------------
+    // --- Updates ---------------------------------------------------------------------------------------------
+
+    /** Schalter „Automatisch nach Updates suchen“. Aus: keine Suche im Hintergrund und keine beim Start. */
+    fun setAutoUpdateCheck(on: Boolean) {
+        settings.autoUpdateCheck = on
+        if (on) UpdateSync.schedule(getApplication()) else UpdateSync.cancel(getApplication())
+        refreshSettings()
+        if (on && _state.value.update is UpdateState.Idle) checkUpdate()
+    }
+
+    /** Schalter „Updates automatisch laden und installieren“. Wirkt nur zusammen mit der automatischen Suche. */
+    fun setAutoUpdateInstall(on: Boolean) {
+        settings.autoUpdateInstall = on
+        refreshSettings()
+    }
+
+    /** Suche beim App-Start: still, höchstens einmal je Stunde. Fehler bleiben unsichtbar, ein Fund zeigt den Hinweis. */
+    private fun autoCheckUpdate() {
+        if (!settings.autoUpdateCheck || !updateCheckDue(settings.lastUpdateCheckAt, System.currentTimeMillis())) return
+        viewModelScope.launch {
+            try {
+                val r = container.updater.check(BuildConfig.VERSION_NAME)
+                settings.lastUpdateCheckAt = System.currentTimeMillis()
+                if (r is UpdateResult.Available && _state.value.update is UpdateState.Idle) {
+                    _state.update { it.copy(update = UpdateState.Available(r.info)) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Still: Die automatische Suche meldet keine Fehler.
+            }
+        }
+    }
+
+    /** Tipp auf die Meldung „Update verfügbar“: zur Update-Karte (Einstellungen, ohne Anmeldung die Anmeldeseite) und neu suchen. */
+    fun openUpdates() {
+        if (jmap != null) openSettings()
+        if (_state.value.update !is UpdateState.Available) checkUpdate()
+    }
 
     fun checkUpdate() {
         if (_state.value.update is UpdateState.Checking || _state.value.update is UpdateState.Downloading) return
@@ -686,7 +791,7 @@ class MailViewModel(app: Application) : AndroidViewModel(app) {
                 when (val r = container.updater.check(BuildConfig.VERSION_NAME)) {
                     is UpdateResult.UpToDate -> UpdateState.UpToDate(r.current)
                     is UpdateResult.Available -> UpdateState.Available(r.info)
-                }
+                }.also { settings.lastUpdateCheckAt = System.currentTimeMillis() }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -701,7 +806,7 @@ class MailViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(update = UpdateState.Downloading(info)) }
         viewModelScope.launch {
             try {
-                val dir = File(getApplication<Application>().cacheDir, "updates").apply { deleteRecursively(); mkdirs() }
+                val dir = UpdateSync.updateDir(getApplication()).apply { deleteRecursively(); mkdirs() }
                 val target = File(dir, safeFileName(info.apkName))
                 container.updater.download(info, target)
                 val uri = withContext(Dispatchers.IO) {
@@ -726,6 +831,10 @@ class MailViewModel(app: Application) : AndroidViewModel(app) {
     /** Gibt true zurück, wenn die App den Zurück-Befehl selbst behandelt hat. */
     fun back(): Boolean {
         val s = _state.value
+        if (s.screen is Screen.Reading && s.reading.pendingLink != null) {
+            dismissLink()
+            return true
+        }
         return when (s.screen) {
             Screen.Login -> false
             Screen.Messages -> if (s.selection.active) { clearSelection(); true } else false

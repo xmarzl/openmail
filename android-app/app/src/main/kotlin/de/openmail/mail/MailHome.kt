@@ -106,6 +106,28 @@ fun BellButton(count: Int, onClick: () -> Unit) {
     }
 }
 
+/** Hinweis für leere Listen: mittig, gedämpft. */
+@Composable
+fun EmptyHint(text: String) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 64.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(Icons.Default.MailOutline, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.outline)
+        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Dezenter Hinweis auf ein gefundenes Update. Tippen führt zur Update-Karte in den Einstellungen. */
+@Composable
+private fun UpdateBanner(version: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.tertiaryContainer).clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text("Update $version verfügbar", Modifier.weight(1f), color = MaterialTheme.colorScheme.onTertiaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("Ansehen", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onTertiaryContainer)
+    }
+}
+
 // --- Obere Leiste und Kontoauswahl --------------------------------------------------------------------------
 
 /** Adresse des aktiven Kontos über die ganze freie Breite, rechts daneben der Pfeil (dreht sich beim Aufklappen). */
@@ -205,14 +227,19 @@ fun MailHome(state: UiState, vm: MailViewModel, onMenu: () -> Unit, modifier: Mo
         if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         Box(Modifier.weight(1f).fillMaxWidth()) {
             Column(Modifier.fillMaxSize()) {
+                (state.update as? UpdateState.Available)?.let { UpdateBanner(it.info.version, vm::openSettings) }
                 state.currentBox?.let { box ->
                     Row(
-                        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 16.dp, vertical = 6.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(roleName(box), style = MaterialTheme.typography.labelLarge)
-                        Text("${box.unread} ungelesen", style = MaterialTheme.typography.labelLarge)
+                        Text(roleName(box), style = MaterialTheme.typography.titleMedium)
+                        if (box.unread > 0) {
+                            Text("${box.unread} ungelesen", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        }
                     }
+                    HorizontalDivider()
                 }
                 MessageList(state, vm, onOpenDrawer = onMenu, modifier = Modifier.weight(1f))
             }
@@ -244,7 +271,7 @@ private fun MessageList(state: UiState, vm: MailViewModel, onOpenDrawer: () -> U
     }
     LazyColumn(modifier.fillMaxSize().openDrawerOnSwipeRight(enabled = !selecting, onOpen = onOpenDrawer), state = listState) {
         if (state.messages.isEmpty() && !state.busy) {
-            item { Text("Keine Nachrichten", Modifier.padding(16.dp)) }
+            item { EmptyHint("Keine Nachrichten") }
         }
         items(state.messages, key = { it.id }) { m ->
             val current by rememberUpdatedState(m)
@@ -273,10 +300,10 @@ private fun MessageList(state: UiState, vm: MailViewModel, onOpenDrawer: () -> U
                     onLongClick = { if (selecting) vm.toggleSelection(m.id) else vm.startSelection(m.id) },
                 )
             }
-            HorizontalDivider()
+            HorizontalDivider(Modifier.padding(start = 72.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
         }
         if (state.messages.size < state.total) {
-            item { TextButton(onClick = vm::loadMore, modifier = Modifier.fillMaxWidth()) { Text("Mehr laden (${state.messages.size} von ${state.total})") } }
+            item { TextButton(onClick = vm::loadMore, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Mehr laden (${state.messages.size} von ${state.total})") } }
         }
     }
 }
@@ -284,22 +311,28 @@ private fun MessageList(state: UiState, vm: MailViewModel, onOpenDrawer: () -> U
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageRow(m: EmailSummary, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
-    val weight = if (m.seen) FontWeight.Normal else FontWeight.Bold
+    val unread = !m.seen
+    val weight = if (unread) FontWeight.Bold else FontWeight.Normal
     val name = m.from.display().ifEmpty { "Unbekannt" }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val background = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
     Row(
         Modifier.fillMaxWidth().background(background).combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         SenderAvatar(name, selected)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(name, fontWeight = weight, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Text(formatListDate(m.receivedAt), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (unread) Box(Modifier.size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
+                Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = weight, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (m.hasAttachment) Icon(AttachIcon, "Mit Anhang", Modifier.size(16.dp), tint = muted)
+                Text(formatListDate(m.receivedAt), style = MaterialTheme.typography.labelMedium, color = if (unread) MaterialTheme.colorScheme.primary else muted)
             }
-            Text((if (m.hasAttachment) "[Anhang] " else "") + m.subject.ifEmpty { "(kein Betreff)" }, fontWeight = weight, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(m.preview, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(m.subject.ifEmpty { "(kein Betreff)" }, style = MaterialTheme.typography.bodyMedium, fontWeight = weight, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (m.preview.isNotBlank()) {
+                Text(m.preview, style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }

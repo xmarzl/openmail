@@ -113,6 +113,25 @@ const val AVATAR_COLORS = 8
 /** Stabiler Farbindex 0 bis [AVATAR_COLORS] minus 1 aus dem Namen (Groß-/Kleinschreibung egal). */
 fun avatarColorIndex(name: String): Int = Math.floorMod(name.trim().lowercase(Locale.ROOT).hashCode(), AVATAR_COLORS)
 
+// --- Empfängerzeile ---------------------------------------------------------------------------------------------
+
+/**
+ * Kurzfassung der Empfänger für die Leseansicht: „an mich“, „an mich, Ben“, „an Anna, Ben und 3 weitere“.
+ * [self] ist die eigene Adresse. Ohne Empfänger: leer.
+ */
+fun recipientSummary(to: List<Address>, cc: List<Address>, self: String, shown: Int = 2): String {
+    val all = (to + cc).distinctBy { it.email.lowercase(Locale.ROOT) }
+    if (all.isEmpty()) return ""
+    val names = all.map { if (it.email.equals(self, ignoreCase = true)) "mich" else it.display() }
+        .sortedBy { if (it == "mich") 0 else 1 }
+    val rest = names.size - shown
+    return "an " + names.take(shown).joinToString(", ") + when {
+        rest <= 0 -> ""
+        rest == 1 -> " und 1 weiteren"
+        else -> " und $rest weitere"
+    }
+}
+
 // --- Datum ------------------------------------------------------------------------------------------------------
 
 private val TIME = DateTimeFormatter.ofPattern("HH:mm")
@@ -195,3 +214,42 @@ fun initialLoginFields(
 fun loginFieldsFromSession(serverUrl: String, issuerUrl: String, clientId: String): Triple<String, String, String> =
     // Meldet der Mailserver selbst an (Stalwart), war die Client-ID dynamisch vergeben: Feld leer lassen, damit neu registriert wird.
     if (issuerUrl == serverUrl) Triple(serverUrl, "", "") else Triple(serverUrl, issuerUrl, clientId)
+
+// --- Updates ----------------------------------------------------------------------------------------------------
+
+/** Mindestabstand der automatischen Update-Suche beim App-Start. Die Hintergrundsuche läuft höchstens täglich. */
+const val UPDATE_START_GAP_MS = 60L * 60L * 1000L
+
+/** Automatische Suche fällig? Nie gesucht, Abstand abgelaufen oder die Uhr wurde zurückgestellt. */
+fun updateCheckDue(lastCheckMs: Long, nowMs: Long, gapMs: Long = UPDATE_START_GAP_MS): Boolean =
+    lastCheckMs <= 0L || nowMs < lastCheckMs || nowMs - lastCheckMs >= gapMs
+
+/** Jede gefundene Version meldet sich genau einmal per Benachrichtigung. */
+fun shouldNotifyUpdate(version: String, notifiedVersion: String): Boolean = version.isNotBlank() && version != notifiedVersion
+
+/** Was das System beim automatischen Installieren zulässt. */
+enum class AutoInstallSupport {
+    /** Android 12 oder neuer und „Unbekannte Apps installieren“ erlaubt: Installieren ohne Rückfrage ist möglich. */
+    SILENT,
+    /** Älteres Android: Das System fragt bei jedem Update nach. */
+    CONFIRM,
+    /** Die Erlaubnis „Unbekannte Apps installieren“ fehlt noch. */
+    NEEDS_PERMISSION,
+}
+
+/** [sdkInt]: Android-API-Stufe. Ohne Rückfrage geht es erst ab Stufe 31 (Android 12). */
+fun autoInstallSupport(sdkInt: Int, mayInstallPackages: Boolean): AutoInstallSupport = when {
+    !mayInstallPackages -> AutoInstallSupport.NEEDS_PERMISSION
+    sdkInt >= 31 -> AutoInstallSupport.SILENT
+    else -> AutoInstallSupport.CONFIRM
+}
+
+/** Ehrlicher Hinweis unter dem Schalter „Updates automatisch laden und installieren“. */
+fun autoInstallHint(support: AutoInstallSupport): String = when (support) {
+    AutoInstallSupport.SILENT ->
+        "Die App lädt und prüft das Update im Hintergrund. Android installiert es ohne Rückfrage, wenn das Gerät das zulässt. Sonst erscheint eine Meldung zum Bestätigen."
+    AutoInstallSupport.CONFIRM ->
+        "Die App lädt und prüft das Update im Hintergrund. Diese Android-Version fragt vor dem Installieren immer nach."
+    AutoInstallSupport.NEEDS_PERMISSION ->
+        "Android erlaubt dieser App das Installieren noch nicht. Bitte „Unbekannte Apps installieren“ für OpenMail erlauben."
+}

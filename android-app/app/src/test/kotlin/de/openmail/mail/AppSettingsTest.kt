@@ -22,4 +22,32 @@ class AppSettingsTest {
     @Test fun `Standard ist 15 Minuten`() {
         assertEquals(15, AppSettings.DEFAULT_INTERVAL)
     }
+
+    @Test fun `Update-Schalter haben die Vorgaben Suche an und Installieren aus`() {
+        val s = AppSettings(FakePrefs())
+        assertEquals(true, s.autoUpdateCheck)
+        assertEquals(false, s.autoUpdateInstall)
+        assertEquals(0L, s.lastUpdateCheckAt)
+        assertEquals("", s.notifiedUpdateVersion)
+    }
+
+    @Test fun `Update-Schalter werden gespeichert und bleiben getrennt`() {
+        val prefs = FakePrefs()
+        AppSettings(prefs).apply {
+            autoUpdateCheck = false
+            autoUpdateInstall = true
+            lastUpdateCheckAt = 1_700_000_000_000L
+            notifiedUpdateVersion = "0.3.0"
+        }
+        val s = AppSettings(prefs)
+        assertEquals(false, s.autoUpdateCheck)
+        assertEquals(true, s.autoUpdateInstall)
+        assertEquals(1_700_000_000_000L, s.lastUpdateCheckAt)
+        assertEquals("0.3.0", s.notifiedUpdateVersion)
+        // Die anderen Einstellungen bleiben unberührt.
+        assertEquals(true, s.notificationsEnabled)
+        assertEquals(15, s.syncIntervalMinutes)
+        s.autoUpdateCheck = true
+        assertEquals(true, AppSettings(prefs).autoUpdateInstall)
+    }
 }

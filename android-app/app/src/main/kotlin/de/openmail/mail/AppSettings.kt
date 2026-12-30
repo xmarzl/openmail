@@ -21,6 +21,26 @@ class AppSettings(private val prefs: SharedPreferences) {
         get() = normalizeInterval(prefs.getInt(K_INTERVAL, DEFAULT_INTERVAL))
         set(value) { prefs.edit().putInt(K_INTERVAL, normalizeInterval(value)).apply() }
 
+    /** Automatisch nach Updates suchen (höchstens täglich im Hintergrund und beim App-Start). Vorgabe: an. */
+    var autoUpdateCheck: Boolean
+        get() = prefs.getBoolean(K_UPDATE_CHECK, true)
+        set(value) { prefs.edit().putBoolean(K_UPDATE_CHECK, value).apply() }
+
+    /** Gefundene Updates automatisch laden und installieren. Vorgabe: aus. Gilt nur zusammen mit [autoUpdateCheck]. */
+    var autoUpdateInstall: Boolean
+        get() = prefs.getBoolean(K_UPDATE_INSTALL, false)
+        set(value) { prefs.edit().putBoolean(K_UPDATE_INSTALL, value).apply() }
+
+    /** Zeitpunkt der letzten Update-Suche (Millisekunden seit 1970). 0 = noch nie. */
+    var lastUpdateCheckAt: Long
+        get() = prefs.getLong(K_UPDATE_LAST, 0L)
+        set(value) { prefs.edit().putLong(K_UPDATE_LAST, value).apply() }
+
+    /** Version, für die schon eine Benachrichtigung „Update verfügbar“ gezeigt wurde. Jede Version meldet sich einmal. */
+    var notifiedUpdateVersion: String
+        get() = prefs.getString(K_UPDATE_NOTIFIED, "") ?: ""
+        set(value) { prefs.edit().putString(K_UPDATE_NOTIFIED, value).apply() }
+
     /** Zuletzt benutzter Mailserver (JMAP) der Anmeldeseite. Leer = nie gesetzt. */
     val lastLoginMail: String get() = prefs.getString(K_LOGIN_MAIL, "") ?: ""
 
@@ -50,6 +70,10 @@ class AppSettings(private val prefs: SharedPreferences) {
         val ALLOWED_INTERVALS = listOf(15, 30, 60)
         private const val K_NOTIFY = "notifications_enabled"
         private const val K_INTERVAL = "sync_interval_minutes"
+        private const val K_UPDATE_CHECK = "auto_update_check"
+        private const val K_UPDATE_INSTALL = "auto_update_install"
+        private const val K_UPDATE_LAST = "last_update_check_at"
+        private const val K_UPDATE_NOTIFIED = "notified_update_version"
         private const val K_LOGIN_MAIL = "last_login_mail"
         private const val K_LOGIN_ISSUER = "last_login_issuer"
         private const val K_LOGIN_CLIENT = "last_login_client_id"

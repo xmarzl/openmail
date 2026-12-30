@@ -42,6 +42,13 @@ object Notifications {
     /** Stabile Benachrichtigungs-ID je Konto (eine Meldung je Konto, neue ersetzt alte). */
     fun idFor(accountId: String): Int = 0x4F4D0000 or (accountId.hashCode() and 0xFFFF)
 
+    /** Text der Meldung über ein gefundenes Update. Nur die Versionsnummer, sonst nichts. */
+    fun updateAvailableText(version: String): String = "OpenMail ${version.clean().take(MAX_VERSION_CHARS)} kann installiert werden."
+
+    /** Text der Meldung, wenn das Update geladen und geprüft ist und Android noch eine Bestätigung braucht. */
+    fun updateReadyText(): String = "Geladen und geprüft. Tippen zum Installieren."
+
+    private const val MAX_VERSION_CHARS = 32
     private const val MAX_LINE_CHARS = 160
     private fun String.clean() = replace(Regex("[\\p{Cntrl}\\s]+"), " ").trim()
 
@@ -113,5 +120,60 @@ object Notifications {
     /** Alle Meldungen der App (Abmeldung). */
     fun cancelAll(context: Context) {
         NotificationManagerCompat.from(context).cancelAll()
+    }
+
+    // --- Updates -----------------------------------------------------------------------------------------------
+
+    const val UPDATE_CHANNEL_ID = "updates"
+    const val UPDATE_NOTIFICATION_ID = 0x4F4E0001
+    /** Zusatz im Intent der Update-Meldung: Die App öffnet die Update-Karte. Enthält nie Mail-Daten. */
+    const val EXTRA_OPEN = "de.openmail.mail.OPEN"
+    const val OPEN_UPDATES = "updates"
+
+    private fun ensureUpdateChannel(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        manager.createNotificationChannel(NotificationChannel(UPDATE_CHANNEL_ID, "Updates", NotificationManager.IMPORTANCE_LOW))
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun showUpdate(context: Context, title: String, text: String, open: PendingIntent) {
+        if (!canNotify(context)) return
+        ensureUpdateChannel(context)
+        val n = NotificationCompat.Builder(context, UPDATE_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_mail)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .build()
+        NotificationManagerCompat.from(context).notify(UPDATE_NOTIFICATION_ID, n)
+    }
+
+    private fun openUpdates(context: Context): PendingIntent = PendingIntent.getActivity(
+        context, UPDATE_NOTIFICATION_ID,
+        Intent(context, MainActivity::class.java).putExtra(EXTRA_OPEN, OPEN_UPDATES)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    /** „Update verfügbar“: Tippen öffnet die App bei der Update-Karte. Ohne Berechtigung passiert nichts. */
+    fun showUpdateAvailable(context: Context, version: String) =
+        showUpdate(context, "Update verfügbar", updateAvailableText(version), openUpdates(context))
+
+    /** Das Update ist geladen und geprüft, Android verlangt eine Bestätigung: Tippen öffnet die Rückfrage des Systems. */
+    fun showUpdateReady(context: Context, confirm: Intent) = showUpdate(
+        context, "Update bereit", updateReadyText(),
+        PendingIntent.getActivity(context, UPDATE_NOTIFICATION_ID + 1, confirm, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT),
+    )
+
+    fun showUpdateFailed(context: Context) =
+        showUpdate(context, "Update nicht installiert", "Bitte in der App erneut versuchen.", openUpdates(context))
+
+    fun showUpdated(context: Context, version: String) =
+        showUpdate(context, "OpenMail aktualisiert", "Version ${version.clean().take(MAX_VERSION_CHARS)} ist installiert.", openUpdates(context))
+
+    fun cancelUpdate(context: Context) {
+        NotificationManagerCompat.from(context).cancel(UPDATE_NOTIFICATION_ID)
     }
 }

@@ -1,6 +1,8 @@
 package de.openmail.mail
 
+import android.app.Activity
 import android.app.Application
+import android.os.Bundle
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 
@@ -13,4 +15,24 @@ class OpenMailApp : Application() {
     val store: SecretStore by lazy { KeystoreSecretStore(this) }
     val settings: AppSettings by lazy { AppSettings(this) }
     val detector: NewMailDetector by lazy { NewMailDetector(this) }
+
+    /** Die Oberfläche ist sichtbar. Dann installiert die Hintergrundsuche kein Update (das Installieren beendet die App). */
+    @Volatile var inForeground: Boolean = false
+        private set
+    private var started = 0
+
+    override fun onCreate() {
+        super.onCreate()
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityStarted(activity: Activity) { started++; inForeground = true }
+            override fun onActivityStopped(activity: Activity) { started = (started - 1).coerceAtLeast(0); inForeground = started > 0 }
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        })
+        // Tägliche Update-Suche, wenn der Schalter an ist (Vorgabe). Unabhängig von der Anmeldung, ohne Token.
+        if (settings.autoUpdateCheck) UpdateSync.schedule(this) else UpdateSync.cancel(this)
+    }
 }

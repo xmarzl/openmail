@@ -2,8 +2,11 @@ package de.openmail.mail
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,6 +30,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,8 +44,31 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
+/** Abschnitt der Einstellungen: Titel und Inhalt auf einer leicht abgesetzten Fläche. */
 @Composable
-private fun SectionTitle(text: String) = Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+private fun SettingsCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Surface(shape = MaterialTheme.shapes.large, tonalElevation = 1.dp, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SwitchRow(title: String, hint: String?, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f))
+            if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -54,44 +81,42 @@ fun SettingsScreen(state: UiState, vm: MailViewModel, onToggleNotifications: (Bo
             title = { Text("Einstellungen") },
             navigationIcon = { IconButton(onClick = { vm.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück") } },
         )
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            // Benachrichtigungen
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(value = s.notificationsOn, role = Role.Switch, onValueChange = onToggleNotifications),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Text("Benachrichtigungen bei neuen Nachrichten", Modifier.weight(1f))
-                Switch(checked = s.notificationsOn, onCheckedChange = null)
-            }
-            if (s.permissionDenied) {
-                Text(
-                    "Benachrichtigungen sind für OpenMail nicht erlaubt. Erlauben unter Android-Einstellungen, Apps, OpenMail, Benachrichtigungen.",
-                    color = MaterialTheme.colorScheme.error,
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            SettingsCard("Benachrichtigungen") {
+                SwitchRow(
+                    "Benachrichtigungen bei neuen Nachrichten",
+                    "Die App prüft im Hintergrund. Kein Google-Push.",
+                    checked = s.notificationsOn, onChange = onToggleNotifications,
                 )
-                TextButton(onClick = { openNotificationSettings(context) }) { Text("Android-Einstellungen öffnen") }
-            }
-            SectionTitle("Prüfintervall")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 48.dp)) {
-                AppSettings.ALLOWED_INTERVALS.forEach { minutes ->
-                    FilterChip(
-                        selected = s.intervalMinutes == minutes,
-                        onClick = { vm.setInterval(minutes) },
-                        label = { Text("$minutes Minuten") },
-                        enabled = s.notificationsOn,
+                if (s.permissionDenied) {
+                    Text(
+                        "Benachrichtigungen sind für OpenMail nicht erlaubt. Erlauben unter Android-Einstellungen, Apps, OpenMail, Benachrichtigungen.",
+                        color = MaterialTheme.colorScheme.error,
                     )
+                    TextButton(onClick = { openNotificationSettings(context) }) { Text("Android-Einstellungen öffnen") }
+                }
+                Text("Prüfintervall", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 48.dp)) {
+                    AppSettings.ALLOWED_INTERVALS.forEach { minutes ->
+                        FilterChip(
+                            selected = s.intervalMinutes == minutes,
+                            onClick = { vm.setInterval(minutes) },
+                            label = { Text("$minutes Min.") },
+                            enabled = s.notificationsOn,
+                        )
+                    }
+                }
+                OutlinedButton(onClick = vm::checkNow, enabled = s.notificationsOn, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text("Jetzt auf neue Nachrichten prüfen")
                 }
             }
-            OutlinedButton(onClick = vm::checkNow, enabled = s.notificationsOn, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                Text("Jetzt auf neue Nachrichten prüfen")
-            }
-            HorizontalDivider()
 
-            // Speicher (Hauptkonto)
-            val q = formatQuota(state.quota)
-            if (state.quotaLoaded) {
-                if (q.fraction != null) {
-                    SectionTitle("Speicher")
+            SettingsCard("Speicher") {
+                // Speicher des Hauptkontos.
+                val q = formatQuota(state.quota)
+                if (!state.quotaLoaded) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                } else if (q.fraction != null) {
                     Text(q.text)
                     LinearProgressIndicator(
                         progress = { q.fraction },
@@ -102,23 +127,38 @@ fun SettingsScreen(state: UiState, vm: MailViewModel, onToggleNotifications: (Bo
                 } else {
                     Text(if (state.quota == null) q.text else "Speicherplatz: ${q.text}")
                 }
-            } else {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
             }
-            HorizontalDivider()
 
-            // Updates
-            SectionTitle("Updates")
-            UpdateCard(state.update, vm, showVersion = false)
-            HorizontalDivider()
+            SettingsCard("Updates") {
+                SwitchRow(
+                    "Automatisch nach Updates suchen",
+                    "Einmal täglich im Hintergrund und beim Start der App. Aus: nur auf Nachfrage.",
+                    checked = s.autoUpdateCheck, onChange = vm::setAutoUpdateCheck,
+                )
+                SwitchRow(
+                    "Updates automatisch laden und installieren",
+                    if (s.autoUpdateInstall && s.autoUpdateCheck) autoInstallHint(s.installSupport) else "Aus: Die App meldet ein Update nur. Installiert wird erst auf Nachfrage.",
+                    checked = s.autoUpdateInstall && s.autoUpdateCheck, enabled = s.autoUpdateCheck, onChange = vm::setAutoUpdateInstall,
+                )
+                if (s.autoUpdateInstall && s.autoUpdateCheck && s.installSupport == AutoInstallSupport.NEEDS_PERMISSION) {
+                    TextButton(onClick = { openInstallPermission(context) }) { Text("Erlaubnis in Android öffnen") }
+                }
+                HorizontalDivider()
+                UpdateCard(state.update, vm, showVersion = false)
+            }
 
-            // Info
-            SectionTitle("Info")
-            Text("Version ${BuildConfig.VERSION_NAME}")
-            if (state.mailHost.isNotEmpty()) Text("Mailserver: ${state.mailHost}")
-            if (state.issuerHost.isNotEmpty()) Text("Anmeldeserver: ${state.issuerHost}")
+            SettingsCard("Info") {
+                Text("Version ${BuildConfig.VERSION_NAME}")
+                if (state.mailHost.isNotEmpty()) Text("Mailserver: ${state.mailHost}")
+                if (state.issuerHost.isNotEmpty()) Text("Anmeldeserver: ${state.issuerHost}")
+            }
         }
     }
+}
+
+private fun openInstallPermission(context: Context) {
+    val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(intent) }
 }
 
 private fun openNotificationSettings(context: Context) {
@@ -141,12 +181,12 @@ fun UnreadScreen(state: UiState, vm: MailViewModel, modifier: Modifier = Modifie
         if (state.unreadLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
         LazyColumn(Modifier.fillMaxSize()) {
             if (state.unreadMails.isEmpty() && !state.unreadLoading) {
-                item { Text("Keine ungelesenen Nachrichten", Modifier.padding(16.dp)) }
+                item { EmptyHint("Keine ungelesenen Nachrichten") }
             }
             items(state.unreadMails, key = { it.accountId + "/" + it.mail.id }) { u ->
                 val name = u.mail.from.display().ifEmpty { "Unbekannt" }
                 Row(
-                    Modifier.fillMaxWidth().clickable { vm.openUnreadMail(u) }.padding(horizontal = 16.dp, vertical = 10.dp),
+                    Modifier.fillMaxWidth().clickable { vm.openUnreadMail(u) }.padding(horizontal = 16.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     SenderAvatar(name)

@@ -61,13 +61,21 @@ class MainActivity : ComponentActivity() {
                 App(vm, ::toggleNotifications)
             }
         }
+        if (savedInstanceState == null) handleOpen(intent)
+    }
+
+    /** Tipp auf die Meldung „Update verfügbar“. Der Zusatz enthält nur dieses eine Wort, nie Mail-Daten. */
+    private fun handleOpen(intent: Intent?): Boolean {
+        if (intent?.getStringExtra(Notifications.EXTRA_OPEN) != Notifications.OPEN_UPDATES) return false
+        vm.openUpdates()
+        return true
     }
 
     /** Tippen auf eine Benachrichtigung: die App läuft schon (singleTop), Liste auffrischen. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        vm.onReopened()
+        if (!handleOpen(intent)) vm.onReopened()
     }
 
     /** Zurück aus den Android-Einstellungen: Schalter und Berechtigung neu lesen. */

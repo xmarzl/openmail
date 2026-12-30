@@ -1,6 +1,6 @@
 # ADR: JMAP-Client und Login der Android-App
 
-Stand: 14.12.2026. Entscheidung der Android-Session.
+Stand: 30.12.2026. Entscheidung der Android-Session.
 
 ## Entscheidung 1: JMAP nativ in Kotlin (nicht Rust-Kern per UniFFI)
 
@@ -55,12 +55,14 @@ Folgen:
 ## Entscheidung 6: Umfang
 
 - Nur Klartext beim Schreiben, keine Anhänge beim Senden, kein Offline-Cache, keine Suche. Neue-Mails-Benachrichtigung per Polling (Entscheidung 8), kein Push.
-- Lesen: Klartext bevorzugt. HTML nur in einem WebView ohne JavaScript, ohne Netzzugriff und mit CSP.
+- Lesen: Klartext bevorzugt. HTML nur in einem WebView ohne JavaScript, ohne Netzzugriff und mit CSP. Einzelheiten: Entscheidung 9 und 10.
 
-## Entscheidung 7: Update auf Nachfrage über GitHub Releases
+## Entscheidung 7: Update über GitHub Releases
+
+Geändert am 30.12.2026: Die Vorgabe „nur auf Nachfrage“ hat der Inhaber aufgehoben. Wann gesucht und installiert wird, regelt Entscheidung 11. Quelle, Prüfung und Folgen unten gelten weiter.
 
 - Gewählt: manuelle Suche in der App. Quelle: `releases/latest` der GitHub-API ohne Token. Installation über den Android-Paketinstaller.
-- Verworfen: automatische Hintergrundprüfung (Vorgabe des Inhabers: nur auf Nachfrage), Update über den eigenen Mail-Server, Play Store (12 Tester über 14 Tage nötig).
+- Verworfen: Update über den eigenen Mail-Server, Play Store (12 Tester über 14 Tage nötig). Bis 30.12.2026 auch verworfen: automatische Hintergrundprüfung.
 
 Gründe:
 - Passt zu Entscheidung E7 (Verteilung über GitHub Releases).
@@ -91,3 +93,67 @@ Folgen:
 - Der erste Lauf je Konto meldet nichts (nur Zustand merken), damit nach der Anmeldung keine Altlasten aufpoppen.
 - Auf dem Sperrbildschirm steht nur „Neue Nachricht“. Absender und Betreff erscheinen erst bei entsperrtem Gerät.
 - WorkManager bringt `WAKE_LOCK`, `ACCESS_NETWORK_STATE`, `RECEIVE_BOOT_COMPLETED` und `FOREGROUND_SERVICE` in das Manifest (Normal-Berechtigungen).
+
+## Entscheidung 9: Der Textteil hat Vorrang und wird aufbereitet
+
+Stand: 30.12.2026. Anlass: Mails sahen auf dem Handy zerhackt aus und Links waren nicht anklickbar.
+
+- Gewählt: Hat eine Mail einen Textteil, zeigt die App ihn. `MailText.kt` bereitet ihn auf: Umbrüche zusammenfügen, Zitate als Ebene, Fußnoten-Links auflösen, Links erkennen. Hat die Mail beide Teile, steht darunter der Umschalter „Original-Ansicht (HTML)“. Nur-HTML-Mails gehen in die gehärtete Ansicht.
+- Verworfen: HTML als Vorgabe. HTML mit eigenem Parser in Compose-Text umwandeln.
+
+Gründe:
+- Der Textteil ist ungefährlich: kein Rendering fremder Auszeichnung, keine Bilder, keine versteckten Ziele. Sicherheitspunkt 15 bleibt.
+- Die Ursache der schlechten Darstellung war nicht der Textteil selbst, sondern seine harte Zeilenlänge (etwa 72 Zeichen, format=flowed wurde nicht aufgelöst). Das behebt die Aufbereitung.
+- Die Logik ist reines Kotlin ohne Android. Die Desktop-App kann sie mitbenutzen. Unit-Tests decken sie ab.
+- Ein eigener HTML-Parser wäre viel Code mit vielen Sonderfällen. Der WebView ist dafür da und ist schon gehärtet.
+
+Folgen:
+- Die Aufbereitung rät. Regeln: Zeilen mit Leerzeichen am Ende werden immer zusammengefügt. Ohne Leerzeichen nur, wenn die Mail keine Zeile über 100 Zeichen hat, die Zeile mindestens 60 Prozent der längsten Zeile füllt und das nächste Wort nicht mehr gepasst hätte. Listen, eingerückte Zeilen und der Signaturtrenner werden nie angefügt.
+- Fußnoten werden nur aufgelöst, wenn der Block eindeutig ist (Zeile `Links:`, danach nur `[n] Adresse`, jedes Ziel erlaubt, jede Nummer im Text benutzt). Sonst bleibt alles stehen. Bei mehrwortigen Linktexten wird nur das letzte Wort zum Link.
+- Gestaltung der Mail (Farben, Bilder, Tabellen) sieht der Nutzer nur in der Original-Ansicht, und dort ohne Bilder aus dem Netz.
+- Offen für den Inhaber: Soll für bestimmte Absender oder generell HTML die Vorgabe sein? Heute nein.
+
+## Entscheidung 10: Links nur nach Anzeige des Ziels
+
+Stand: 30.12.2026.
+
+- Gewählt: Ein Tipp auf einen Link öffnet nichts. Eine eigene Karte am unteren Rand (`LinkSheet`, kein System-Dialog) zeigt den Host und die vollständige Adresse. Erst „Öffnen“ übergibt an den Browser. „Kopieren“ legt die Adresse in die Zwischenablage. `mailto:` öffnet das eigene Schreiben-Fenster.
+- Erlaubt sind nur `http`, `https` und `mailto` (`isAllowedLink`). Alles andere (`javascript:`, `intent:`, `file:`, `content:`, `tel:`) wird abgelehnt.
+- Gilt gleich für Textansicht und HTML-Ansicht. Der WebView lädt nie selbst (`shouldOverrideUrlLoading` gibt immer `true` zurück) und meldet nur Ziele, die der Nutzer angetippt hat (`hasGesture`).
+
+Gründe:
+- Ein Linktext kann ein anderes Ziel vortäuschen, in HTML und nach dem Auflösen von Fußnoten auch im Text. Der Nutzer sieht das echte Ziel vor dem Öffnen.
+- Der Host wird so gezeigt, wie der Browser ihn auflöst (Sonderzeichen-Domains als Punycode, Angaben vor `@` zählen nicht zum Host).
+- `http` bekommt einen Warnhinweis.
+
+Folgen:
+- Ein Tipp mehr je Link. Das ist gewollt.
+- Der Zustand (angetippter Link) liegt im `MailViewModel`. „Zurück“ schließt die Karte.
+
+## Entscheidung 11: Automatische Update-Suche und automatisches Installieren
+
+Stand: 30.12.2026. Vorgabe des Inhabers. Ersetzt „nur auf Nachfrage“ aus Entscheidung 7.
+
+- Gewählt: zwei Schalter in den Einstellungen.
+  - „Automatisch nach Updates suchen“, Vorgabe an. Tägliche Suche per WorkManager (`UpdateSync`, nur mit Netz, erster Lauf nach 24 Stunden) und eine stille Suche beim App-Start (höchstens einmal je Stunde). Ohne Token, über den vorhandenen `UpdateChecker`.
+  - „Updates automatisch laden und installieren“, Vorgabe aus. Die Hintergrundsuche lädt die APK, prüft die SHA-256 und übergibt sie einer Installer-Sitzung (`UpdateInstaller`).
+- Die manuelle Suche bleibt.
+- Fund ohne automatisches Installieren: Hinweis über der Nachrichtenliste und Benachrichtigung „Update verfügbar“ mit der Versionsnummer, je Version einmal.
+
+Installieren ohne Rückfrage:
+- Android erlaubt das ab Version 12 über `USER_ACTION_NOT_REQUIRED`, wenn die App die Berechtigung `UPDATE_PACKAGES_WITHOUT_USER_ACTION` hat, sich selbst aktualisiert, die Signatur gleich ist und „Unbekannte Apps installieren“ erlaubt wurde. Das ist eine Bitte an das System, keine Zusage.
+- Rückfall: Meldet Android „Bestätigung nötig“, öffnet die App die Rückfrage des Systems (App offen) oder zeigt die Benachrichtigung „Update bereit“ (Hintergrund). Android 8 bis 11 fragt immer.
+- Scheitert das Laden, die Prüfsumme oder die Übergabe, bleibt es bei der Benachrichtigung „Update verfügbar“.
+
+Gründe:
+- Der Inhaber will, dass alle Anwendungen sich selbst aktuell halten. Sicherheitskorrekturen kommen so ohne Zutun an.
+- Die Vorgabe „Installieren aus“ lässt dem Nutzer die Entscheidung, ob eine App sich ohne Rückfrage ändern darf.
+- Die Absicherung bleibt die Signatur: Android nimmt nur eine APK mit dem Schlüssel der installierten App.
+
+Folgen:
+- Wer das GitHub-Konto und den Signierschlüssel hat, kann bei eingeschaltetem Schalter ohne Rückfrage Code auf die Geräte bringen. Der Schlüssel muss entsprechend geschützt sein.
+- Die App fragt einmal täglich und bei Starts `api.github.com`. GitHub sieht dabei die IP-Adresse. Abschaltbar.
+- Das Installieren beendet die App. Die Hintergrundsuche installiert deshalb nur, wenn die App nicht offen ist. Android startet die App danach nicht neu. Bis zum nächsten Öffnen prüft WorkManager weiter auf neue Mails (Zeitpläne legt `AppUpdatedReceiver` neu an).
+- Der Download läuft auch über Mobilfunk (APK wenige Megabyte, Grenze 100 MB).
+- Ohne erlaubte Benachrichtigungen gibt es keine Meldung. Dann zeigt nur der Hinweis in der App das Update.
+- Ungeprüft auf Emulator und Gerät: Zeitplan, Meldungen, Installieren ohne Rückfrage, Rückfall. Siehe `sicherheit.md`, Punkte 44 bis 47.

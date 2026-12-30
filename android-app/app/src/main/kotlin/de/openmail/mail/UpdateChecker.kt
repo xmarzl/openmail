@@ -33,8 +33,9 @@ sealed interface UpdateResult {
 }
 
 /**
- * Update auf Nachfrage über GitHub Releases (öffentliche API, ohne Token).
- * Es gibt keine Hintergrundprüfung. Geprüft wird nur, wenn der Nutzer es auslöst.
+ * Update über GitHub Releases (öffentliche API, ohne Token).
+ * Diese Klasse sucht und lädt nur, wenn sie aufgerufen wird. Wann das geschieht (auf Nachfrage, beim Start,
+ * täglich im Hintergrund), entscheiden die Apps nach den Schaltern in ihren Einstellungen.
  *
  * Schutz:
  * - Nur HTTPS (Klartext nur im Debug-Build zu lokalen Hosts, siehe [ServerPolicy]).

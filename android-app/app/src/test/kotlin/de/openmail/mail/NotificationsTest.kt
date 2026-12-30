@@ -43,4 +43,13 @@ class NotificationsTest {
     @Test fun `Kanal-ID ist fest`() {
         assertEquals("neue_nachrichten", Notifications.CHANNEL_ID)
     }
+
+    @Test fun `Update-Meldung nennt nur die Version`() {
+        assertEquals("OpenMail 0.3.0 kann installiert werden.", Notifications.updateAvailableText("0.3.0"))
+        // Steuerzeichen und Überlänge aus der Antwort der Update-Quelle kommen nicht in die Meldung.
+        val odd = Notifications.updateAvailableText("1.0\n\tBitte hier tippen " + "x".repeat(200))
+        assertEquals(false, odd.contains("\n"))
+        assertEquals(true, odd.length < 80)
+        assertEquals(false, Notifications.updateReadyText().isBlank())
+    }
 }

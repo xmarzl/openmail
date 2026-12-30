@@ -240,4 +240,46 @@ class UiLogicTest {
             loginFieldsFromSession("http://127.0.0.1:18480/", "http://127.0.0.1:18480/", "dyn-id"),
         )
     }
+
+    // --- Updates ------------------------------------------------------------------------------------------------
+
+    @Test fun `automatische Update-Suche ist nach Ablauf des Abstands fällig`() {
+        val hour = 60L * 60L * 1000L
+        assertEquals(true, updateCheckDue(0L, 5_000L))
+        assertEquals(false, updateCheckDue(10 * hour, 10 * hour + 1))
+        assertEquals(false, updateCheckDue(10 * hour, 11 * hour - 1))
+        assertEquals(true, updateCheckDue(10 * hour, 11 * hour))
+        // Uhr zurückgestellt: lieber einmal zu oft suchen als nie.
+        assertEquals(true, updateCheckDue(10 * hour, 9 * hour))
+        assertEquals(true, updateCheckDue(10 * hour, 10 * hour + 5, gapMs = 5))
+    }
+
+    @Test fun `jede Version wird nur einmal gemeldet`() {
+        assertEquals(true, shouldNotifyUpdate("0.3.0", ""))
+        assertEquals(false, shouldNotifyUpdate("0.3.0", "0.3.0"))
+        assertEquals(true, shouldNotifyUpdate("0.4.0", "0.3.0"))
+        assertEquals(false, shouldNotifyUpdate("", ""))
+    }
+
+    @Test fun `Installieren ohne Rückfrage erst ab Android 12 und nur mit Erlaubnis`() {
+        assertEquals(AutoInstallSupport.SILENT, autoInstallSupport(31, true))
+        assertEquals(AutoInstallSupport.SILENT, autoInstallSupport(35, true))
+        assertEquals(AutoInstallSupport.CONFIRM, autoInstallSupport(30, true))
+        assertEquals(AutoInstallSupport.CONFIRM, autoInstallSupport(26, true))
+        assertEquals(AutoInstallSupport.NEEDS_PERMISSION, autoInstallSupport(35, false))
+        assertEquals(AutoInstallSupport.NEEDS_PERMISSION, autoInstallSupport(26, false))
+        assertEquals(3, AutoInstallSupport.entries.map { autoInstallHint(it) }.toSet().size)
+    }
+
+    @Test fun `Empfängerzeile nennt mich zuerst und kürzt`() {
+        val me = Address("Ich Selbst", "ich@example.test")
+        val anna = Address("Anna", "anna@example.test")
+        val ben = Address(null, "ben@example.test")
+        val cara = Address("Cara", "cara@example.test")
+        assertEquals("", recipientSummary(emptyList(), emptyList(), "ich@example.test"))
+        assertEquals("an mich", recipientSummary(listOf(me), emptyList(), "ICH@example.test"))
+        assertEquals("an mich, Anna", recipientSummary(listOf(anna, me), emptyList(), "ich@example.test"))
+        assertEquals("an mich, Anna und 1 weiteren", recipientSummary(listOf(anna, ben), listOf(me), "ich@example.test"))
+        assertEquals("an Anna, ben@example.test und 2 weitere", recipientSummary(listOf(anna, ben), listOf(cara, me, anna), "x@example.test"))
+    }
 }

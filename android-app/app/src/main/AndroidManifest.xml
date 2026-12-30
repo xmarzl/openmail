@@ -2,8 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Nur für Updates auf Nachfrage: Der Nutzer muss das Installieren aus dieser App zusätzlich in den Android-Einstellungen erlauben. -->
+    <!-- Nur für Updates: Der Nutzer muss das Installieren aus dieser App zusätzlich in den Android-Einstellungen erlauben. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Android 12+: Die App darf sich selbst ohne Rückfrage aktualisieren (nur gleiche Signatur, nur mit dem Schalter „automatisch installieren“). -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <!-- Android 13+: Benachrichtigungen über neue Mails. Die Oberfläche fragt erst auf Nachfrage des Nutzers. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
@@ -28,6 +30,20 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Ergebnis der Installer-Sitzung. Nur die eigene App und das System erreichen ihn. -->
+        <receiver
+            android:name=".UpdateInstallReceiver"
+            android:exported="false" />
+
+        <!-- Nach einem Update der App: Zeitpläne neu anlegen. Die Meldung schickt nur das System. -->
+        <receiver
+            android:name=".AppUpdatedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <provider
             android:name="androidx.core.content.FileProvider"

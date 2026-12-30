@@ -15,12 +15,17 @@
 - Keine echten Serveradressen im Repo. Vorgaben nur in `~/.config/openmail/android-defaults.properties`.
 - Release bauen nur mit `./release.sh <version>`. Signierschlüssel liegt in `~/.config/openmail/` und nie im Repo.
 - Antworttexte nur über `Response.text()` lesen (IO-Thread), nie `body.string()` auf dem Main-Thread.
-- Updates laufen nur auf Nachfrage (`UpdateChecker`). Keine Hintergrundprüfung für Updates.
+- Updates: automatische Suche höchstens täglich (`UpdateSync`, WorkManager) und beim App-Start, abschaltbar. Automatisches Laden und Installieren nur mit eigenem Schalter (Vorgabe aus). Manuelle Suche bleibt. Entscheidung des Inhabers vom 30.12.2026 (ADR Entscheidung 7 und 11). Installiert wird nur eine APK mit passender SHA-256. Benachrichtigung nennt nur die Version.
+- Mailansicht: Der Textteil hat Vorrang und wird in `MailText.kt` aufbereitet (ADR Entscheidung 9). HTML nur in der gehärteten Ansicht `SafeHtml`: kein JavaScript, kein Netz, CSP. Diese Regeln nie lockern.
+- Links öffnen nie direkt. Ein Tipp zeigt das vollständige Ziel (`LinkSheet`), erst „Öffnen“ verlässt die App. Nur http, https, mailto (`isAllowedLink`).
+- Kern-Dateien für die Desktop-App (Liste in `../desktop-app/build.gradle.kts`) und `MailText.kt` bleiben ohne Android-Importe und ohne `BuildConfig`. Test-Hilfen mit Android-Bezug gehören nach `AndroidFakes.kt`, nicht nach `Fakes.kt`.
 - Neue Mails: Polling per WorkManager (`MailSync`), kein Google-Push (ADR Entscheidung 8). Auf dem Sperrbildschirm nur „Neue Nachricht“, keine Mailinhalte in Benachrichtigungen oder Logs. Refresh-Sperre prozessweit (`SessionTokenSource`).
-- Oberfläche: Startansicht ist der Posteingang des aktiven Kontos, Ordner und Einstellungen im seitlichen Menü (`ModalNavigationDrawer`), keine System-Dialoge oder Popups (Kontoauswahl, Intervall als eigene Bausteine). Reine Logik gehört nach `UiLogic.kt` mit Test. Auswahlzustand und Konten-Zahlen nie in Composables halten, sondern im `MailViewModel`.
+- Oberfläche: Startansicht ist der Posteingang des aktiven Kontos, Ordner und Einstellungen im seitlichen Menü (`ModalNavigationDrawer`), keine System-Dialoge oder Popups (Kontoauswahl, Intervall als eigene Bausteine). Reine Logik gehört nach `UiLogic.kt` oder `MailText.kt` mit Test. Auswahlzustand, Konten-Zahlen und der Zustand der Leseansicht (`ReadingUi`) nie in Composables halten, sondern im `MailViewModel`.
 - Ein fehlschlagender Test wird gefixt, nie abgeschwächt.
 
 ## Offene Fragen
+- Neue Leseansicht, Link-Bestätigung, HTML-Höhe und automatische Updates sind nur gebaut und per Unit-Test geprüft. Auf Emulator und Gerät ungeprüft (Liste in `docs/sicherheit.md`, Punkte 40 bis 47).
+- Installieren ohne Rückfrage (Android 12+) hängt vom Gerät ab. Ungeprüft. Rückfall ist die Rückfrage des Systems.
 - Update-Quelle muss öffentlich sein (Repo oder eigenes Release-Repo). Abhängig von E9 (Lizenz).
 - Rust-Kern per UniFFI später? Entscheidung heute: JMAP nativ in Kotlin (ADR).
 - Auth Code mit PKCE ergänzen, falls externe OIDC-Anbieter kein Device-Grant bieten (P8 ungeprüft).
