@@ -48,6 +48,8 @@ class UpdateChecker(
     private val policy: ServerPolicy,
     private val apiBase: HttpUrl,
     private val repo: String,
+    /** Dateiendung des Installationspakets im Release. Android: `.apk`. Die Desktop-App nutzt `.dmg` oder `.msi`. */
+    private val assetSuffix: String = ".apk",
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -74,8 +76,11 @@ class UpdateChecker(
             val version = tag.removePrefix("v").removePrefix("V")
             if (!isNewer(version, currentVersion)) return UpdateResult.UpToDate(currentVersion)
             val assets = (j["assets"] as? JsonArray ?: JsonArray(emptyList())).map { it.jsonObject }
-            val apk = assets.firstOrNull { it.str("name")?.endsWith(".apk") == true }
-                ?: throw ServerException("Das Release $tag enthält keine APK-Datei")
+            val apk = assets.firstOrNull { it.str("name")?.endsWith(assetSuffix) == true }
+                ?: throw ServerException(
+                    if (assetSuffix == ".apk") "Das Release $tag enthält keine APK-Datei"
+                    else "Das Release $tag enthält kein Paket für dieses System ($assetSuffix)",
+                )
             val name = apk.str("name").orEmpty()
             val apkUrl = downloadUrl(apk.str("browser_download_url"))
             val digest = apk.str("digest")?.removePrefix("sha256:")?.lowercase()?.takeIf { HEX64.matches(it) }
