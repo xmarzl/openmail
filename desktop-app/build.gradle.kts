@@ -128,6 +128,7 @@ compose.desktop {
             modules("java.instrument", "java.net.http", "jdk.security.auth", "jdk.unsupported", "java.naming", "jdk.crypto.ec")
             macOS {
                 bundleID = "de.openmail.desktop"
+                packageVersion = macPackageVersion
                 dmgPackageVersion = macPackageVersion
                 packageBuildVersion = macPackageVersion
                 iconFile.set(project.file("packaging/icon.icns"))

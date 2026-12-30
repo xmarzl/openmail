@@ -41,6 +41,9 @@ jobs:
         run: ./gradlew test -Pneutral=true
       - name: Paket bauen
         run: ./gradlew ${{ matrix.task }} -Pneutral=true
+      - name: Protokoll des Paketbaus bei Fehler
+        if: failure()
+        run: cat build/compose/logs/*/*.txt 2>/dev/null | tail -n 60 || true
       - name: Prüfsumme
         run: |
           cd build/compose/binaries/main/${{ matrix.ordner }}
