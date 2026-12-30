@@ -51,6 +51,9 @@ class FakeMailServer : Dispatcher() {
     @Volatile var quota: Pair<Long, Long>? = null
     val registeredNames = mutableListOf<String>()
     val sent = mutableListOf<JsonObject>()
+    /** Veröffentlichtes Release für die Update-Suche: Version und Inhalt des Pakets. Null: kein Release (404). */
+    @Volatile var release: Pair<String, ByteArray>? = null
+    @Volatile var releaseChecks = 0
     private var tokenNo = 0
     private val validAccess = mutableSetOf<String>()
     private var nextId = 1000
@@ -89,7 +92,8 @@ class FakeMailServer : Dispatcher() {
                 put("verification_uri", server.url("/geraet").toString())
                 put("verification_uri_complete", server.url("/geraet?code=WDJB-MJHT").toString())
                 put("interval", 1)
-                put("expires_in", 600)
+                // Groß genug: Tests fragen ohne echte Wartezeit ab und dürfen den Code nicht „ablaufen" lassen.
+                put("expires_in", 10_000_000)
             })
             path == "/auth/token" -> token(request.body.readUtf8())
             path == "/.well-known/jmap" -> authed(request) { json(session()) }
@@ -99,6 +103,26 @@ class FakeMailServer : Dispatcher() {
                 val data = mails.values.flatten().firstOrNull { it.attachment != null && "blob-${it.id}" == blob }?.attachment?.second
                 if (data == null) MockResponse().setResponseCode(404) else MockResponse().setBody(Buffer().write(data))
             }
+            path == "/repos/xmarzl/openmail/releases/latest" -> {
+                releaseChecks++
+                val r = release
+                if (r == null) MockResponse().setResponseCode(404) else {
+                    val sha = java.security.MessageDigest.getInstance("SHA-256").digest(r.second).joinToString("") { "%02x".format(it) }
+                    json(buildJsonObject {
+                        put("tag_name", "v${r.first}")
+                        put("body", "Fehlerkorrekturen.")
+                        putJsonArray("assets") {
+                            listOf("apk", "dmg", "msi", "deb").forEach { ext ->
+                                add(buildJsonObject {
+                                    put("name", "openmail-${r.first}.$ext"); put("size", r.second.size); put("digest", "sha256:$sha")
+                                    put("browser_download_url", baseUrl().toString() + "dl/openmail-${r.first}.$ext")
+                                })
+                            }
+                        }
+                    })
+                }
+            }
+            path.startsWith("/dl/") -> release?.let { MockResponse().setBody(Buffer().write(it.second)) } ?: MockResponse().setResponseCode(404)
             else -> MockResponse().setResponseCode(404)
         }
     }

@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -30,16 +31,19 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /** Baut die App-Logik gegen den Test-Server zusammen. Ein Thread, wie in der echten App (dort der UI-Thread). */
-class TestApp(val fake: FakeMailServer, home: File, val store: SecretStore = MemorySecretStore(), os: Os = Os.LINUX) {
+class TestApp(
+    val fake: FakeMailServer, home: File, val store: SecretStore = MemorySecretStore(), os: Os = Os.LINUX,
+    prepare: (DesktopSettings) -> Unit = {},
+) {
     private val executor = Executors.newSingleThreadExecutor()
     val scope = CoroutineScope(SupervisorJob() + executor.asCoroutineDispatcher())
     val dirs = AppDirs(os, home) { null }
-    val settings = DesktopSettings(File(dirs.dataDir, "einstellungen.properties"))
+    val settings = DesktopSettings(File(dirs.dataDir, "einstellungen.properties")).also(prepare)
     val events: MutableList<UiEvent> = Collections.synchronizedList(mutableListOf())
     private val policy = ServerPolicy(allowCleartext = true)
     private val http = newHttpClient()
     val controller = MailController(
-        store, settings, policy, http, OAuthClient(http, policy, pause = { }),
+        store, settings, policy, http, OAuthClient(http, policy, pause = { delay(5) }),
         UpdateChecker(http, policy, fake.baseUrl(), "xmarzl/openmail", updateSuffix(os)), dirs, scope,
         version = "0.1.0", defaults = Triple("", "", ""),
     )
@@ -90,7 +94,8 @@ class MailControllerTest {
     private val fake = FakeMailServer.withSampleData()
     private val apps = mutableListOf<TestApp>()
 
-    private fun app(store: SecretStore = MemorySecretStore(), os: Os = Os.LINUX) = TestApp(fake, tmp.root, store, os).also { apps += it }
+    private fun app(store: SecretStore = MemorySecretStore(), os: Os = Os.LINUX, prepare: (DesktopSettings) -> Unit = {}) =
+        TestApp(fake, tmp.root, store, os, prepare).also { apps += it }
 
     @After fun tearDown() {
         apps.forEach { it.close() }
@@ -347,6 +352,86 @@ class MailControllerTest {
         assertEquals(Pane.Settings, s.pane)
         assertEquals(350L * 1024 * 1024, s.quota!!.usedBytes)
         assertEquals("127.0.0.1:${fake.server.port}", s.mailHost.replace("localhost", "127.0.0.1"))
+    }
+
+    @Test fun `automatische Suche meldet eine neue Version lädt aber ohne Schalter nichts`() {
+        fake.release = "0.2.0" to ByteArray(4096) { 7 }
+        val a = app(os = Os.MAC)
+        assertTrue(a.state.settings.autoUpdateCheck)
+        assertFalse(a.state.settings.autoUpdateInstall)
+        a.controller.start()
+        val s = a.await("Fund") { it.update is UpdateState.Available }
+        assertEquals("0.2.0", (s.update as UpdateState.Available).info.version)
+        assertEquals("openmail-0.2.0.dmg", s.update.info.apkName)
+        assertEquals("Neue Version 0.2.0 verfügbar.", s.info)
+        assertTrue(a.settings.lastUpdateCheck > 0)
+        Thread.sleep(300)
+        assertTrue(a.events.none { it is UiEvent.InstallUpdate })
+        assertFalse(File(a.dirs.cacheDir, "updates").exists())
+    }
+
+    @Test fun `automatisches Installieren lädt prüft und übergibt das Paket`() {
+        val paket = ByteArray(4096) { 7 }
+        fake.release = "0.2.0" to paket
+        val a = app(os = Os.WINDOWS) { it.autoUpdateInstall = true }
+        a.controller.start()
+        val file = (a.awaitEvent("Installation") { it is UiEvent.InstallUpdate } as UiEvent.InstallUpdate).file
+        assertEquals("openmail-0.2.0.msi", file.name)
+        assertTrue(file.readBytes().contentEquals(paket))
+        assertTrue(a.state.update is UpdateState.Ready)
+    }
+
+    @Test fun `ausgeschaltete Suche fragt nie von selbst und die manuelle Suche geht weiter`() {
+        fake.release = "0.2.0" to ByteArray(64)
+        val a = app { it.autoUpdateCheck = false }
+        a.controller.start()
+        Thread.sleep(400)
+        assertEquals(0, fake.releaseChecks)
+        assertEquals(UpdateState.Idle, a.state.update)
+        a.controller.checkUpdate()
+        a.await("manueller Fund") { it.update is UpdateState.Available }
+        assertEquals(1, fake.releaseChecks)
+    }
+
+    @Test fun `nach einer Suche wartet die App einen Tag`() {
+        fake.release = "0.2.0" to ByteArray(64)
+        val a = app { it.lastUpdateCheck = System.currentTimeMillis() - 60_000 }
+        a.controller.start()
+        Thread.sleep(400)
+        assertEquals(0, fake.releaseChecks)
+        // Einschalten löst keine sofortige zweite Suche aus, Ausschalten und Einschalten auch nicht.
+        a.controller.setAutoUpdateCheck(false)
+        a.controller.setAutoUpdateCheck(true)
+        Thread.sleep(300)
+        assertEquals(0, fake.releaseChecks)
+        assertTrue(a.settings.autoUpdateCheck)
+    }
+
+    @Test fun `beim Schreiben wird nicht von selbst installiert`() {
+        fake.release = "0.2.0" to ByteArray(64)
+        val a = app { it.autoUpdateInstall = true; it.lastUpdateCheck = System.currentTimeMillis() - UPDATE_CHECK_EVERY_MS + 600 }
+        a.login()
+        a.controller.compose()
+        val s = a.await("geladen") { it.update is UpdateState.Ready }
+        Thread.sleep(200)
+        assertTrue(a.events.none { it is UiEvent.InstallUpdate })
+        assertTrue(s.pane is Pane.Composing)
+        // Der Knopf in den Einstellungen startet die Installation.
+        a.controller.installUpdate()
+        a.awaitEvent("Installation") { it is UiEvent.InstallUpdate }
+    }
+
+    @Test fun `falsche Prüfsumme wird verworfen`() {
+        fake.release = "0.2.0" to ByteArray(64)
+        val a = app()
+        a.controller.checkUpdate()
+        a.await("Fund") { it.update is UpdateState.Available }
+        fake.release = "0.2.0" to ByteArray(64) { 9 } // Inhalt nach der Suche vertauscht
+        a.controller.installUpdate()
+        val s = a.await("Abbruch") { it.update is UpdateState.Failed }
+        assertEquals("Prüfsumme stimmt nicht. Die Datei wurde verworfen.", (s.update as UpdateState.Failed).message)
+        assertTrue(a.events.none { it is UiEvent.InstallUpdate })
+        assertTrue(File(a.dirs.cacheDir, "updates").listFiles().orEmpty().isEmpty())
     }
 
     @Test fun `Update-Suche ohne Release meldet den Grund`() {

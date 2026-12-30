@@ -30,7 +30,7 @@ Hinweis zum Begriff: Die App benutzt kein eigenes Client-Zertifikat. Der Server 
 - HTML-Mails erscheinen als Text. Linkziele stehen in Klammern dahinter.
 - Neue Mails: Prüfung alle 1, 5, 15 oder 30 Minuten, solange die App läuft. Die Systemmeldung nennt nur die Anzahl.
 - Einstellungen: Benachrichtigungen, Prüfabstand, Speicheranzeige, Updates, Info.
-- Update auf Nachfrage: sucht das neueste GitHub-Release, lädt das Paket, prüft die SHA-256 und öffnet die Installation.
+- Updates: sucht einmal am Tag von selbst nach einer neuen Version (abschaltbar) und meldet einen Fund. Mit dem zweiten Schalter lädt und installiert die App von selbst (Vorgabe aus). Die manuelle Suche bleibt. Siehe Abschnitt „Updates“.
 - Tasten: Befehl+N (Windows: Strg+N) neue Nachricht, Befehl+R (Strg+R) aktualisieren.
 - Hell und dunkel nach dem System.
 - Nicht enthalten: Suche, Offline-Cache, Anhänge beim Senden, Benachrichtigungen bei geschlossener App.
@@ -52,6 +52,16 @@ Die fertigen Pakete hängen als Artefakte am Lauf.
 
 Die Pakete sind nicht signiert. macOS meldet beim ersten Start, dass der Entwickler unbekannt ist (Rechtsklick, „Öffnen“). Windows zeigt die SmartScreen-Warnung („Weitere Informationen“, „Trotzdem ausführen“). Das endet erst mit einer Signatur (offene Frage in `CLAUDE.md`).
 
+## Updates
+Einstellungen, Abschnitt „Updates“:
+- „Automatisch nach Updates suchen“ (Vorgabe an): einmal am Tag und beim Start, wenn die letzte Suche einen Tag her ist. Quelle ist das neueste GitHub-Release, ohne Token. Ein Fund erscheint als Meldung und in den Einstellungen.
+- „Updates automatisch laden und installieren“ (Vorgabe aus): lädt das Paket, prüft die SHA-256 und installiert ohne Rückfrage. OpenMail beendet sich dafür kurz und startet neu. Während eine Nachricht geschrieben wird, wartet die Installation.
+- Beide aus: nur „Nach Updates suchen“ von Hand.
+
+So wird installiert: Windows über den Windows-Installer mit Fortschrittsbalken (`msiexec /passive`, ohne Administratorrechte). macOS über einen kleinen Helfer, der das Programm im Programme-Ordner ersetzt. Geht das nicht (zum Beispiel fehlende Schreibrechte), öffnet sich das Paket zum Installieren von Hand.
+Beides ist auf echten Geräten noch nicht gelaufen (`docs/sicherheit.md`).
+Ein Release muss das Paket für das System enthalten (`.dmg`, `.msi`) und eine Prüfsumme, sonst wird nichts geladen.
+
 ## Vorbelegte Serveradresse
 Im Repo und in öffentlichen Paketen steht keine echte Serveradresse. Für den eigenen Server liegen Vorgaben außerhalb des Repos in `~/.config/openmail/desktop-defaults.properties`:
 ```
@@ -65,7 +75,7 @@ Die App merkt sich die zuletzt benutzte Adresse ohnehin.
 LC_ALL=C.UTF-8 ./gradlew test
 ```
 - 122 Tests des gemeinsamen Kerns, unverändert aus `../android-app/` (JMAP, OAuth, Token-Erneuerung, Adress-Regeln, Update-Prüfer, Oberflächenlogik).
-- 42 Tests der Desktop-App: Schlüsselbund-Ablage, Einstellungen, HTML zu Text, Ordner je System, und die Abläufe gegen einen Test-Server im Speicher (`FakeMailServer`): Anmeldung, Lesen, Löschen und Rückgängig, Senden, Anhang, Kontowechsel, Token-Erneuerung, Sperre, Neustart, neue Mails.
+- 54 Tests der Desktop-App: Schlüsselbund-Ablage, Einstellungen, HTML zu Text, Ordner je System, Installation von Updates, und die Abläufe gegen einen Test-Server im Speicher (`FakeMailServer`): Anmeldung, Lesen, Löschen und Rückgängig, Senden, Anhang, Kontowechsel, Token-Erneuerung, Sperre, Neustart, neue Mails, automatische Updates.
 - `ScreenshotTest` zeichnet alle Ansichten ohne Bildschirm. Bilder ablegen: `./gradlew test --tests '*ScreenshotTest*' -Pscreenshots=/pfad`.
 
 Gegen eine lokale Dev-Instanz des Servers (`../mailserver/dev/`): `./gradlew run -PallowCleartext=true`, als Server `127.0.0.1:18480` eintragen.
@@ -87,6 +97,7 @@ src/main/kotlin/de/openmail/desktop/
   DesktopSettings.kt    Einstellungen (keine Geheimnisse)
   HtmlText.kt           HTML-Mail zu Text
   Downloads.kt          Anhänge speichern, als Download kennzeichnen
+  SelfUpdate.kt         Geladenes Update installieren und neu starten
   AppDirs.kt            Ordner je System
 src/main/kotlin/de/openmail/mail/SecretStore.kt   Schnittstelle der Token-Ablage (wie Android)
 src/test/               Tests und Test-Server

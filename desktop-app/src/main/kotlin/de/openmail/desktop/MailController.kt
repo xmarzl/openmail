@@ -76,6 +76,8 @@ sealed interface Pane {
 data class SettingsUi(
     val notificationsOn: Boolean = false,
     val intervalMinutes: Int = DesktopSettings.DEFAULT_INTERVAL,
+    val autoUpdateCheck: Boolean = true,
+    val autoUpdateInstall: Boolean = false,
 )
 
 data class LoginState(
@@ -92,6 +94,8 @@ sealed interface UpdateState {
     data class UpToDate(val current: String) : UpdateState
     data class Available(val info: UpdateInfo) : UpdateState
     data class Downloading(val info: UpdateInfo) : UpdateState
+    /** Paket ist geladen und geprüft. [file] wartet auf die Installation. */
+    data class Ready(val info: UpdateInfo, val file: File) : UpdateState
     data class Failed(val message: String) : UpdateState
 }
 
@@ -130,8 +134,8 @@ data class UiState(
 
 sealed interface UiEvent {
     data class OpenUrl(val url: String) : UiEvent
-    /** Geladenes Update-Paket: die Oberfläche übergibt es dem System (Installer). */
-    data class OpenInstaller(val file: File) : UiEvent
+    /** Geladenes und geprüftes Update-Paket: die Oberfläche startet die Installation (und beendet dafür die App). */
+    data class InstallUpdate(val file: File) : UiEvent
     /** Anhang liegt im Download-Ordner. Die Oberfläche bietet „Ordner öffnen“ an, öffnet die Datei aber nie selbst. */
     data class AttachmentSaved(val file: File) : UiEvent
     data class Deleted(val text: String, val undoable: Boolean) : UiEvent
@@ -144,6 +148,9 @@ sealed interface UiEvent {
 private const val UNREAD_LIST_PER_ACCOUNT = 50
 private const val PAGE_SIZE = 50
 private const val KNOWN_IDS_PER_ACCOUNT = 500
+/** Automatische Update-Suche: höchstens einmal am Tag. Nach einem Netzfehler neuer Versuch nach einer Stunde. */
+const val UPDATE_CHECK_EVERY_MS = 24L * 60 * 60 * 1000
+const val UPDATE_RETRY_MS = 60L * 60 * 1000
 
 /** Text der Systemmeldung. Bewusst ohne Absender und Betreff: am Rechner kann jemand mitlesen. */
 fun newMailText(count: Int): String = if (count == 1) "Neue Nachricht" else "$count neue Nachrichten"
@@ -163,8 +170,9 @@ class MailController(
     private val version: String = BuildInfo.VERSION_NAME,
     private val defaults: Triple<String, String, String> =
         Triple(BuildInfo.DEFAULT_MAIL_URL, BuildInfo.DEFAULT_ISSUER_URL, BuildInfo.DEFAULT_CLIENT_ID),
+    private val now: () -> Long = System::currentTimeMillis,
 ) {
-    private val _state = MutableStateFlow(UiState(login = storedLoginState(), persistent = persistent))
+    private val _state = MutableStateFlow(UiState(login = storedLoginState(), persistent = persistent, settings = settingsUi()))
     val state: StateFlow<UiState> = _state.asStateFlow()
     private val _events = MutableSharedFlow<UiEvent>(extraBufferCapacity = 8)
     val events: SharedFlow<UiEvent> = _events
@@ -177,6 +185,7 @@ class MailController(
     /** Alles, was nur während einer Anmeldung läuft (Sperr-Signal, Prüfschleife). */
     private var sessionScope: CoroutineScope? = null
     private var watchJob: Job? = null
+    private var updateJob: Job? = null
     private var lastDeleted: DeletedBatch? = null
     /** Schon gesehene ungelesene Mails je Konto (nur IDs, nur im Speicher). Fehlt ein Konto: erster Lauf. */
     private val knownUnread = mutableMapOf<String, LinkedHashSet<String>>()
@@ -195,11 +204,17 @@ class MailController(
         return LoginState(server = mail, issuer = issuer, clientId = clientId)
     }
 
-    private fun loggedOutState(error: String? = null, info: String? = null) =
-        UiState(login = storedLoginState(), persistent = _state.value.persistent, update = _state.value.update, error = error, info = info)
+    private fun settingsUi() =
+        SettingsUi(settings.notificationsEnabled, settings.syncIntervalMinutes, settings.autoUpdateCheck, settings.autoUpdateInstall)
+
+    private fun loggedOutState(error: String? = null, info: String? = null) = UiState(
+        login = storedLoginState(), persistent = _state.value.persistent, update = _state.value.update,
+        settings = settingsUi(), error = error, info = info,
+    )
 
     /** Gespeicherte Sitzung aufnehmen. Getrennt vom Konstruktor, damit die Oberfläche vorher die Ereignisse abonniert. */
     fun start() {
+        restartUpdateWatcher()
         val stored = runCatching { store.load() }.getOrNull()
         if (stored != null && !settings.hasStoredLogin) {
             val (mail, issuer, clientId) = loginFieldsFromSession(stored.serverUrl, stored.issuerUrl, stored.clientId)
@@ -285,7 +300,6 @@ class MailController(
         lastDeleted = null
         knownUnread.clear()
         viewKey++
-        File(dirs.cacheDir, "updates").deleteRecursively()
         _events.tryEmit(UiEvent.DismissUndo)
     }
 
@@ -304,7 +318,7 @@ class MailController(
         _state.update {
             it.copy(
                 mailHost = hostOf(mail), issuerHost = hostOf(issuer),
-                settings = SettingsUi(settings.notificationsEnabled, settings.syncIntervalMinutes),
+                settings = settingsUi(),
             )
         }
         val session = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext.job))
@@ -676,7 +690,7 @@ class MailController(
         _state.update {
             it.copy(
                 pane = Pane.Settings, detail = null, quota = null, quotaLoaded = false,
-                settings = SettingsUi(settings.notificationsEnabled, settings.syncIntervalMinutes),
+                settings = settingsUi(),
             )
         }
         loadQuota()
@@ -780,8 +794,59 @@ class MailController(
         }
     }
 
-    // --- Update auf Nachfrage --------------------------------------------------------------------------------
+    // --- Updates: automatisch und auf Nachfrage -------------------------------------------------------------
 
+    fun setAutoUpdateCheck(on: Boolean) {
+        settings.autoUpdateCheck = on
+        _state.update { it.copy(settings = settingsUi()) }
+        restartUpdateWatcher()
+    }
+
+    fun setAutoUpdateInstall(on: Boolean) {
+        settings.autoUpdateInstall = on
+        _state.update { it.copy(settings = settingsUi()) }
+    }
+
+    /** Sucht ohne Zutun, solange der Schalter an ist: beim Start, wenn die letzte Suche einen Tag her ist, dann täglich. */
+    private fun restartUpdateWatcher() {
+        updateJob?.cancel()
+        if (!settings.autoUpdateCheck) return
+        updateJob = scope.launch {
+            while (isActive) {
+                val wait = settings.lastUpdateCheck + UPDATE_CHECK_EVERY_MS - now()
+                if (wait > 0) delay(wait)
+                autoUpdate()
+                delay(1_000)
+            }
+        }
+    }
+
+    /** Eine automatische Suche. Meldet nur einen Fund. Fehler bleiben still (keine Meldung ohne Anlass). */
+    private suspend fun autoUpdate() {
+        val busy = _state.value.update.let { it is UpdateState.Checking || it is UpdateState.Downloading || it is UpdateState.Ready }
+        if (busy) {
+            settings.lastUpdateCheck = now()
+            return
+        }
+        val result = try {
+            updater.check(version)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: NetworkException) {
+            // Kein Netz: in einer Stunde wieder versuchen.
+            settings.lastUpdateCheck = now() - UPDATE_CHECK_EVERY_MS + UPDATE_RETRY_MS
+            return
+        } catch (e: Exception) {
+            settings.lastUpdateCheck = now()
+            return
+        }
+        settings.lastUpdateCheck = now()
+        if (result !is UpdateResult.Available) return
+        _state.update { it.copy(update = UpdateState.Available(result.info), info = "Neue Version ${result.info.version} verfügbar.") }
+        if (settings.autoUpdateInstall) download(result.info, auto = true)
+    }
+
+    /** Manuelle Suche (Knopf). Zeigt auch „aktuell“ und Fehler. */
     fun checkUpdate() {
         if (_state.value.update is UpdateState.Checking || _state.value.update is UpdateState.Downloading) return
         _state.update { it.copy(update = UpdateState.Checking) }
@@ -796,28 +861,42 @@ class MailController(
             } catch (e: Exception) {
                 UpdateState.Failed(message(e))
             }
+            settings.lastUpdateCheck = now()
             _state.update { it.copy(update = result) }
         }
     }
 
-    /** Lädt das Paket, prüft die SHA-256 und übergibt es dem System. Installiert wird nie still. */
+    /** Knopf der Update-Karte: lädt das Paket, oder startet die Installation, wenn es schon geladen ist. */
     fun installUpdate() {
-        val info = (_state.value.update as? UpdateState.Available)?.info ?: return
+        when (val u = _state.value.update) {
+            is UpdateState.Available -> scope.launch { download(u.info, auto = false) }
+            is UpdateState.Ready -> _events.tryEmit(UiEvent.InstallUpdate(u.file))
+            else -> Unit
+        }
+    }
+
+    /**
+     * Lädt das Paket und prüft die SHA-256. Danach startet die Installation. Bei der automatischen Installation
+     * wartet sie, solange eine Nachricht geschrieben wird: die App wird dafür beendet, der Entwurf wäre weg.
+     */
+    private suspend fun download(info: UpdateInfo, auto: Boolean) {
         _state.update { it.copy(update = UpdateState.Downloading(info)) }
-        scope.launch {
-            try {
-                val target = withContext(Dispatchers.IO) {
-                    val dir = File(dirs.cacheDir, "updates").apply { deleteRecursively(); mkdirs() }
-                    File(dir, safeFileName(info.apkName))
-                }
-                updater.download(info, target)
-                _state.update { it.copy(update = UpdateState.Available(info)) }
-                _events.tryEmit(UiEvent.OpenInstaller(target))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _state.update { it.copy(update = UpdateState.Failed(message(e))) }
+        try {
+            val target = withContext(Dispatchers.IO) {
+                val dir = File(dirs.cacheDir, "updates").apply { deleteRecursively(); mkdirs() }
+                File(dir, safeFileName(info.apkName))
             }
+            updater.download(info, target)
+            _state.update { it.copy(update = UpdateState.Ready(info, target)) }
+            if (!auto || _state.value.pane !is Pane.Composing) {
+                _events.tryEmit(UiEvent.InstallUpdate(target))
+            } else {
+                _state.update { it.copy(info = "Version ${info.version} ist geladen. Installation in den Einstellungen starten.") }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _state.update { it.copy(update = UpdateState.Failed(message(e))) }
         }
     }
 

@@ -22,15 +22,17 @@ Alle Prüfungen liefen unter Linux. „Ungeprüft (Gerät)“ heißt: braucht ei
 | 15 | Systemmeldung ohne Inhalt | Geprüft | Text nur „Neue Nachricht“ oder „n neue Nachrichten“ (Test mit geheimem Betreff). Ungeprüft: Anzeige der Meldung auf macOS und Windows. |
 | 16 | Erste Prüfung meldet keine Altlasten | Geprüft | Test: der erste Lauf merkt nur den Zustand, derselbe Stand wird nie zweimal gemeldet. Gemerkt werden nur Mail-IDs im Arbeitsspeicher. |
 | 17 | Browser öffnet nur geprüfte Adressen | Geprüft (Code) | Die Anmeldeseite läuft durch `policy.adopt`. `openUrl` nimmt zusätzlich nur `https://`. Links aus Mails öffnet die App nicht. |
-| 18 | Update nur auf Nachfrage | Geprüft | Kein Aufruf des Prüfers außer `MailController.checkUpdate()` aus der Oberfläche. Die Prüfschleife für Mails ruft ihn nicht. |
+| 18 | Automatische Update-Suche | Geprüft | Einmal am Tag und nur bei eingeschaltetem Schalter (Tests: ausgeschaltet keine Anfrage, nach einer Suche ein Tag Pause). Anfrage ohne Token an die GitHub-API, sie enthält keine Daten des Nutzers. Die Prüfschleife für Mails ruft den Prüfer nicht. |
 | 19 | Update-Quelle und Integrität | Geprüft (Kern) | Gleicher `UpdateChecker` wie Android: nur HTTPS, nur GitHub-Hosts, SHA-256 Pflicht. Tests laufen hier mit. Die Signatur als zweite Sicherung fehlt am Rechner noch (ADR Entscheidung 8). |
 | 20 | Keine echte Serveradresse im Quelltext | Geprüft | Vorgaben außerhalb des Repos. `BuildInfo` im Probebau gelesen: Felder leer. Tests nutzen nur `example.test` und Loopback. |
 | 21 | Abhängigkeiten | Geprüft (Umfang begrenzt) | 30.12.2026: 91 Maven-Artefakte der Laufzeit (`runtimeClasspath`) gegen OSV abgefragt (`api.osv.dev`). Erster Lauf: 2 Treffer in `jsoup` 1.21.1 (GHSA-65r4-943x-97jj, GHSA-pmhh-3w7g-xqp8). Auf 1.24.1 angehoben, danach 0 Treffer. Kontrollabfrage `log4j-core 2.14.1`: 8 Treffer. Nicht abgedeckt: Gradle-Plugins, Test-Abhängigkeiten, Lücken ohne OSV-Eintrag. |
+| 24 | Automatisches Installieren | Geprüft (Logik), Ungeprüft (Gerät) | Vorgabe aus. Installiert wird nur nach bestandener SHA-256-Prüfung (Test: vertauschter Inhalt wird verworfen und gelöscht). Beim Schreiben einer Nachricht wird nicht installiert (Test). Befehle enthalten keinen Text aus Dateinamen: macOS bekommt Pfade als Argumente, Windows lehnt Pfade mit Anführungs- oder Prozentzeichen ab (Tests). Ungeprüft: `msiexec /passive` und das Helfer-Skript auf echten Geräten, Verhalten bei fehlenden Schreibrechten. |
 | 22 | Bildschirmfoto-Schutz | Nicht vorhanden | Android setzt `FLAG_SECURE`. Am Rechner gibt es dafür keinen gemeinsamen Weg. Offen. |
 | 23 | Pakete signiert | Nicht vorhanden | Keine Apple Developer ID, kein Windows-Zertifikat. Beide Systeme warnen beim ersten Start. Offen, Entscheidung des Inhabers. |
 
 ## Offene Punkte
 - Erster Start auf einem echten Mac und einem echten Windows-Rechner, Punkte 2, 5, 10, 14, 15 nachholen.
 - Anmeldung gegen den eigenen Stalwart-Server über HTTPS.
-- Signatur und Notarisierung klären (kostet: Apple Developer Program, Windows-Zertifikat).
+- Signatur und Notarisierung klären (kostet: Apple Developer Program, Windows-Zertifikat). Vorher das automatische Installieren nur bewusst einschalten.
+- Update-Ablauf auf beiden Systemen einmal durchspielen (Punkt 24).
 - Abhängigkeitsprüfung bei jedem Versionssprung wiederholen.

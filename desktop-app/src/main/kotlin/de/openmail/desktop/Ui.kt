@@ -104,8 +104,11 @@ import java.io.File
 interface PlatformActions {
     /** Öffnet die Adresse im Standard-Browser. False: kein Browser gefunden. */
     fun openUrl(url: String): Boolean
-    /** Übergibt eine Datei dem System (nur für das geprüfte Update-Paket). */
-    fun openFile(file: File): Boolean
+    /**
+     * Startet die Installation des geprüften Update-Pakets. Wenn möglich ohne Rückfrage, die App beendet sich dann
+     * selbst und startet neu. Sonst öffnet das System das Paket. False: beides ging nicht.
+     */
+    fun installUpdate(file: File): Boolean
     fun openFolder(dir: File): Boolean
     /** Systemmeldung. [text] enthält nie Mailinhalt. */
     fun notify(text: String)
@@ -132,7 +135,7 @@ fun AppRoot(c: MailController, platform: PlatformActions) {
         c.events.collect { event ->
             when (event) {
                 is UiEvent.OpenUrl -> if (!platform.openUrl(event.url)) c.showError("Kein Browser gefunden. Bitte die Anmeldeseite von Hand öffnen.")
-                is UiEvent.OpenInstaller -> if (!platform.openFile(event.file)) c.showError("Das Update-Paket konnte nicht geöffnet werden.")
+                is UiEvent.InstallUpdate -> if (!platform.installUpdate(event.file)) c.showError("Das Update-Paket konnte nicht geöffnet werden.")
                 is UiEvent.AttachmentSaved -> scope.launch {
                     snackbar.currentSnackbarData?.dismiss()
                     val result = snackbar.showSnackbar(

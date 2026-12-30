@@ -49,7 +49,7 @@ private fun acquireSingleInstance(dir: File): FileLock? = runCatching {
     RandomAccessFile(File(dir, "instance.lock"), "rw").channel.tryLock()
 }.getOrNull()
 
-private class DesktopPlatform(private val tray: TrayState) : PlatformActions {
+private class DesktopPlatform(private val tray: TrayState, private val dirs: AppDirs, private val exit: () -> Unit) : PlatformActions {
     private val desktop: Desktop? = if (Desktop.isDesktopSupported()) Desktop.getDesktop() else null
 
     override fun openUrl(url: String): Boolean {
@@ -58,7 +58,15 @@ private class DesktopPlatform(private val tray: TrayState) : PlatformActions {
         return runCatching { desktop!!.browse(URI(url)) }.isSuccess
     }
 
-    override fun openFile(file: File): Boolean = runCatching { desktop!!.open(file) }.isSuccess
+    override fun installUpdate(file: File): Boolean {
+        val start = startInstall(
+            file, dirs.os, System.getProperty("jpackage.app-path"), ProcessHandle.current().pid(), File(dirs.cacheDir, "updates"),
+            open = { f -> runCatching { desktop!!.open(f) }.isSuccess },
+        )
+        // Der Helfer wartet auf das Ende der App (macOS) bzw. der Installer ersetzt die Dateien (Windows).
+        if (start == InstallStart.RESTARTING) exit()
+        return start != InstallStart.FAILED
+    }
 
     override fun openFolder(dir: File): Boolean = dir.isDirectory && runCatching { desktop!!.open(dir) }.isSuccess
 
@@ -102,7 +110,7 @@ fun main() {
     application {
         val icon = remember { iconBytes?.let { BitmapPainter(Image.makeFromEncoded(it).toComposeImageBitmap()) } }
         val trayState = rememberTrayState()
-        val platform = remember { DesktopPlatform(trayState) }
+        val platform = remember { DesktopPlatform(trayState, dirs, ::exitApplication) }
         val state by controller.state.collectAsState()
         val windowState = rememberWindowState(size = DpSize(1240.dp, 800.dp))
 

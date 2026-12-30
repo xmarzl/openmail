@@ -80,7 +80,11 @@ fun UpdateCard(state: UpdateState, c: MailController, modifier: Modifier = Modif
             is UpdateState.Available -> {
                 Text("Neue Version ${state.info.version} verfügbar (${formatSize(state.info.size)}).", fontWeight = FontWeight.Bold)
                 if (state.info.notes.isNotBlank()) Text(state.info.notes, style = MaterialTheme.typography.bodySmall, maxLines = 6, overflow = TextOverflow.Ellipsis)
-                Button(onClick = c::installUpdate) { Text("Herunterladen und Installation öffnen") }
+                Button(onClick = c::installUpdate) { Text("Herunterladen und installieren") }
+            }
+            is UpdateState.Ready -> {
+                Text("Version ${state.info.version} ist geladen und geprüft.", fontWeight = FontWeight.Bold)
+                Button(onClick = c::installUpdate) { Text("Jetzt installieren und neu starten") }
             }
             is UpdateState.Downloading -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -267,6 +271,19 @@ fun ComposePane(pane: Pane.Composing, state: UiState, c: MailController) {
 
 // --- Einstellungen -----------------------------------------------------------------------------------------
 
+/** Zeile mit Text und Schalter. Die ganze Zeile ist anklickbar. */
+@Composable
+private fun SwitchRow(label: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(value = checked && enabled, enabled = enabled, role = Role.Switch, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text(label, Modifier.weight(1f), color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+        Switch(checked = checked && enabled, onCheckedChange = null, enabled = enabled)
+    }
+}
+
 @Composable
 private fun SectionTitle(text: String) = Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
 
@@ -284,14 +301,7 @@ fun SettingsPane(state: UiState, c: MailController) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // Benachrichtigungen
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(value = s.notificationsOn, role = Role.Switch, onValueChange = c::setNotifications),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Text("Benachrichtigungen bei neuen Nachrichten", Modifier.weight(1f))
-                Switch(checked = s.notificationsOn, onCheckedChange = null)
-            }
+            SwitchRow("Benachrichtigungen bei neuen Nachrichten", s.notificationsOn, onChange = c::setNotifications)
             Text(
                 "Geprüft wird, solange OpenMail geöffnet ist. Die Meldung nennt nur die Anzahl, nie Absender oder Betreff.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -335,6 +345,12 @@ fun SettingsPane(state: UiState, c: MailController) {
 
             // Updates
             SectionTitle("Updates")
+            SwitchRow("Automatisch nach Updates suchen", s.autoUpdateCheck, onChange = c::setAutoUpdateCheck)
+            SwitchRow("Updates automatisch laden und installieren", s.autoUpdateInstall, enabled = s.autoUpdateCheck, onChange = c::setAutoUpdateInstall)
+            Text(
+                "Gesucht wird einmal am Tag. Beim automatischen Installieren beendet sich OpenMail kurz und startet neu.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             UpdateCard(state.update, c, showVersion = false)
             HorizontalDivider()
 

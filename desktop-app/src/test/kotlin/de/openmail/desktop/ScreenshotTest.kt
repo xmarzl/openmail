@@ -23,7 +23,7 @@ class ScreenshotTest {
 
     private object NoPlatform : PlatformActions {
         override fun openUrl(url: String) = true
-        override fun openFile(file: File) = true
+        override fun installUpdate(file: File) = true
         override fun openFolder(dir: File) = true
         override fun notify(text: String) = Unit
         override fun setBadge(count: Int) = Unit

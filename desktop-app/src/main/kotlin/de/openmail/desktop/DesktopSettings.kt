@@ -26,6 +26,21 @@ class DesktopSettings(private val file: File) {
         @Synchronized get() = normalizeInterval(props.getProperty(K_INTERVAL)?.toIntOrNull() ?: DEFAULT_INTERVAL)
         set(value) = put(K_INTERVAL to normalizeInterval(value).toString())
 
+    /** Sucht ohne Zutun nach neuen Versionen (höchstens einmal am Tag). Aus: nur die manuelle Suche. */
+    var autoUpdateCheck: Boolean
+        @Synchronized get() = props.getProperty(K_UPDATE_CHECK, "true") == "true"
+        set(value) = put(K_UPDATE_CHECK to value.toString())
+
+    /** Lädt eine gefundene Version von selbst und startet die Installation. Vorgabe aus. */
+    var autoUpdateInstall: Boolean
+        @Synchronized get() = props.getProperty(K_UPDATE_INSTALL, "false") == "true"
+        set(value) = put(K_UPDATE_INSTALL to value.toString())
+
+    /** Zeitpunkt der letzten automatischen Suche (Millisekunden). 0 = noch nie. */
+    var lastUpdateCheck: Long
+        @Synchronized get() = props.getProperty(K_UPDATE_LAST)?.toLongOrNull() ?: 0L
+        set(value) = put(K_UPDATE_LAST to value.toString())
+
     val lastLoginMail: String @Synchronized get() = props.getProperty(K_LOGIN_MAIL, "")
     val lastLoginIssuer: String @Synchronized get() = props.getProperty(K_LOGIN_ISSUER, "")
     val lastLoginClientId: String @Synchronized get() = props.getProperty(K_LOGIN_CLIENT, "")
@@ -54,6 +69,9 @@ class DesktopSettings(private val file: File) {
         val ALLOWED_INTERVALS = listOf(1, 5, 15, 30)
         private const val K_NOTIFY = "notifications_enabled"
         private const val K_INTERVAL = "sync_interval_minutes"
+        private const val K_UPDATE_CHECK = "auto_update_check"
+        private const val K_UPDATE_INSTALL = "auto_update_install"
+        private const val K_UPDATE_LAST = "last_update_check"
         private const val K_LOGIN_MAIL = "last_login_mail"
         private const val K_LOGIN_ISSUER = "last_login_issuer"
         private const val K_LOGIN_CLIENT = "last_login_client_id"

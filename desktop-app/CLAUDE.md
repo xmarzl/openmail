@@ -12,6 +12,7 @@
 - Login nur per OAuth (Device Flow). Kein Passwortfeld in der App.
 - Tokens nur im Schlüsselbund des Systems (`KeyringSecretStore`). Nie in eine Datei, nie in Logs. Ohne Schlüsselbund nur im Arbeitsspeicher.
 - Pakete sprechen nur HTTPS. Klartext nur mit `-PallowCleartext=true` zu Loopback (Entwicklung).
+- Updates: automatische Suche einmal am Tag (abschaltbar), automatisches Installieren nur mit eigenem Schalter (Vorgabe aus). Installiert wird nur ein Paket mit passender SHA-256. In Befehle (`SelfUpdate.kt`) nie Text aus Dateinamen einsetzen.
 - Anhänge werden gespeichert, nie von der App geöffnet. HTML-Mails werden zu Text (`HtmlText.kt`), es gibt keinen Browser in der App.
 - Systemmeldungen nennen nur die Anzahl neuer Mails. Keine Logs mit Tokens oder Mailinhalt (kein `println`, kein `printStackTrace`).
 - Die App läuft je Benutzer nur einmal (Sperrdatei). Nicht entfernen: zwei Instanzen zerstören die Anmeldung (Token-Rotation).

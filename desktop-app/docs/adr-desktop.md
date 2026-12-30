@@ -63,6 +63,7 @@ Folgen:
 ## Entscheidung 8: Verteilung und Update
 
 - Pakete `.dmg` und `.msi` baut GitHub Actions auf macOS und Windows (`.github/workflows/desktop.yml`). Passt zu E7.
-- Update nur auf Nachfrage, gleicher Prüfer wie Android. Die App lädt das Paket, prüft die SHA-256 und öffnet es. Installieren bestätigt der Nutzer.
-- Die Prüfsumme kommt vom selben Anbieter und schützt nur vor Übertragungsfehlern. Android sichert Updates zusätzlich über den Signierschlüssel ab. Am Rechner leistet das erst eine Signatur (Apple Developer ID, Windows-Zertifikat). Die fehlt noch.
+- Updates (Vorgabe des Inhabers vom 30.12.2026): automatische Suche einmal am Tag, abschaltbar. Automatisches Laden und Installieren mit eigenem Schalter, Vorgabe aus. Manuelle Suche bleibt. Gleicher Prüfer wie Android.
+- Installation ohne Rückfrage: Windows per `msiexec /passive` (Installation je Benutzer, keine Administratorrechte). macOS per Helfer-Skript, das das Programm ersetzt und neu startet. Rückfall: das System öffnet das Paket.
+- Die Vorgabe für das automatische Installieren ist aus, weil die Pakete noch nicht signiert sind. Die SHA-256 kommt vom selben Anbieter wie das Paket und schützt nur vor Übertragungsfehlern. Wer das GitHub-Konto übernimmt, könnte ein fremdes Paket verteilen. Android sichert Updates zusätzlich über den Signierschlüssel ab. Am Rechner leistet das erst eine Signatur (Apple Developer ID, Windows-Zertifikat) mit Prüfung vor dem Installieren. Das fehlt noch.
 - macOS verlangt Paketnummern ab 1.0.0. Solange die App 0.x heißt, wird nur die Paketnummer angehoben (0.1.0 wird 1.1.0). Die App zeigt die echte Version.
