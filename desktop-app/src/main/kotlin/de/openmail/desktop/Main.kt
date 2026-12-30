@@ -25,6 +25,7 @@ import androidx.compose.ui.window.rememberWindowState
 import de.openmail.mail.OAuthClient
 import de.openmail.mail.ServerPolicy
 import de.openmail.mail.UpdateChecker
+import de.openmail.mail.isAllowedLink
 import de.openmail.mail.newHttpClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -53,8 +54,8 @@ private class DesktopPlatform(private val tray: TrayState, private val dirs: App
     private val desktop: Desktop? = if (Desktop.isDesktopSupported()) Desktop.getDesktop() else null
 
     override fun openUrl(url: String): Boolean {
-        // Nur Web-Adressen. Die Adresse ist vorher durch ServerPolicy geprüft (HTTPS).
-        if (!url.startsWith("https://") && !(BuildInfo.ALLOW_CLEARTEXT && url.startsWith("http://"))) return false
+        // Nur Web-Adressen. Anmeldeseiten sind vorher durch ServerPolicy geprüft (HTTPS), Links aus Mails hat der Nutzer bestätigt.
+        if (!isAllowedLink(url) || url.startsWith("mailto:", ignoreCase = true)) return false
         return runCatching { desktop!!.browse(URI(url)) }.isSuccess
     }
 

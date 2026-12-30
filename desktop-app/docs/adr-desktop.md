@@ -10,7 +10,7 @@ Stand: 30.12.2026. Entscheidungen der Desktop-Session. Der Inhaber kann jede än
 Gründe:
 - Vorgabe des Inhabers: gleiches Design wie die Android-App, macOS und Windows gleichzeitig.
 - Die Android-App ist in Jetpack Compose geschrieben. Compose Multiplatform nutzt dieselben Bausteine (Material 3). Das Aussehen stimmt dadurch ohne Nachbau überein.
-- Der Protokoll-Kern der Android-App (JMAP, OAuth, Token-Erneuerung) ist reines Kotlin und läuft unverändert auf dem Rechner. Seine 122 Tests laufen hier mit.
+- Der Protokoll-Kern der Android-App (JMAP, OAuth, Token-Erneuerung) ist reines Kotlin und läuft unverändert auf dem Rechner. Seine 156 Tests laufen hier mit.
 - Zwei native Programme hieße: Oberfläche und Protokoll je zweimal neu, also vier Stellen für jede Sicherheitskorrektur.
 
 Folgen:
@@ -20,7 +20,7 @@ Folgen:
 
 ## Entscheidung 2: Kern wird aus der Android-App geholt, nicht kopiert
 
-- `build.gradle.kts` holt beim Bauen elf Dateien aus `../android-app/app/src/main/kotlin/de/openmail/mail/` und die zugehörigen Tests.
+- `build.gradle.kts` holt beim Bauen zwölf Dateien aus `../android-app/app/src/main/kotlin/de/openmail/mail/` und die zugehörigen Tests.
 - Im Repo gibt es dadurch jede Protokoll-Datei nur einmal.
 
 Folgen:
@@ -46,7 +46,8 @@ Folgen:
 
 - HTML-Mails werden mit `jsoup` (MIT) zu Text. Kein JavaScript, kein Nachladen, keine Zählpixel.
 - Verworfen: eingebettete Browser-Komponente. Sie wäre die größte Angriffsfläche der App und müsste eigene Updates bekommen.
-- Preis: keine Formatierung, keine Bilder. Linkziele stehen als Text hinter dem Link.
+- Preis: keine Formatierung, keine Bilder. Linkziele stehen als Text hinter dem Link und sind anklickbar (mit Anzeige des Ziels vor dem Öffnen).
+- Hat eine Mail einen Textteil, wird er aufbereitet (`MailText.kt` aus dem Kern, wie Android).
 
 ## Entscheidung 6: Anhänge speichern statt öffnen
 

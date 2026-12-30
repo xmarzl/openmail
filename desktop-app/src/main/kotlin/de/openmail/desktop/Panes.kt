@@ -57,7 +57,24 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.Surface
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
+import de.openmail.mail.BodySegment
+import de.openmail.mail.TextBlock
 import de.openmail.mail.formatDate
+import de.openmail.mail.isHeadingBlock
+import de.openmail.mail.linkHost
+import de.openmail.mail.mailtoAddresses
+import de.openmail.mail.parseMailText
+import de.openmail.mail.segmentBody
 import de.openmail.mail.formatQuota
 import de.openmail.mail.formatSize
 
@@ -218,16 +235,12 @@ fun ReadingPane(state: UiState, c: MailController) {
                 HorizontalDivider()
                 val text = d.text
                 val html = d.html
-                when {
-                    text != null -> SelectionContainer { Text(text) }
-                    html != null -> {
-                        // Kein Browser in der App: HTML wird zu Text. Nichts wird nachgeladen, nichts ausgeführt.
-                        val plain = remember(d.id, html) { htmlToText(html) }
-                        Text("HTML-Nachricht, als Text dargestellt.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        SelectionContainer { Text(plain.ifEmpty { "(kein Text)" }) }
-                    }
-                    else -> Text("(kein Text)")
+                // Kein Browser in der App: HTML wird zu Text. Nichts wird nachgeladen, nichts ausgeführt.
+                val source = remember(d.id, text, html) { text ?: html?.let(::htmlToText) }
+                if (text == null && html != null) {
+                    Text("HTML-Nachricht, als Text dargestellt.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                if (source.isNullOrBlank()) Text("(kein Text)") else MailBody(d.id, source, c::askLink)
                 if (d.attachments.isNotEmpty()) {
                     HorizontalDivider()
                     Text("Anhänge", style = MaterialTheme.typography.titleSmall)
@@ -241,6 +254,90 @@ fun ReadingPane(state: UiState, c: MailController) {
                 Spacer(Modifier.height(24.dp))
             }
             VerticalScrollbar(rememberScrollbarAdapter(scroll), Modifier.align(Alignment.CenterEnd).fillMaxHeight())
+            state.pendingLink?.let { LinkCard(it, c, Modifier.align(Alignment.BottomCenter)) }
+        }
+    }
+}
+
+/**
+ * Textkörper: Absätze neu umbrochen, Zitate eingerückt mit Linie, lange zitierte Vorgängermail eingeklappt.
+ * Gleiche Aufbereitung wie in der Android-App (MailText.kt).
+ */
+@Composable
+private fun MailBody(mailId: String, source: String, onLink: (String) -> Unit) {
+    val segments = remember(mailId, source) { segmentBody(parseMailText(source)) }
+    SelectionContainer {
+        Column(Modifier.widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            segments.forEachIndexed { index, segment ->
+                when (segment) {
+                    is BodySegment.Own -> segment.blocks.forEach { BodyBlock(it, quoted = false, onLink) }
+                    is BodySegment.Quote -> {
+                        var open by remember(mailId, index) { mutableStateOf(!segment.collapsed) }
+                        if (segment.collapsed) {
+                            TextButton(onClick = { open = !open }) { Text(if (open) "Zitierten Text ausblenden" else "Zitierten Text anzeigen") }
+                        }
+                        if (open) {
+                            val line = MaterialTheme.colorScheme.outlineVariant
+                            Column(
+                                Modifier.drawBehind { drawRect(line, size = Size(3.dp.toPx(), size.height)) }.padding(start = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) { segment.blocks.forEach { BodyBlock(it, quoted = true, onLink) } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BodyBlock(block: TextBlock, quoted: Boolean, onLink: (String) -> Unit) {
+    val linkColor = MaterialTheme.colorScheme.primary
+    val text = remember(block, linkColor) {
+        buildAnnotatedString {
+            append(block.text)
+            block.links.forEach { l ->
+                if (l.start >= 0 && l.end <= block.text.length && l.start < l.end) {
+                    addLink(
+                        LinkAnnotation.Clickable(l.url, TextLinkStyles(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline))) { onLink(l.url) },
+                        l.start, l.end,
+                    )
+                }
+            }
+        }
+    }
+    Text(
+        text,
+        style = if (isHeadingBlock(block)) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyLarge,
+        color = if (quoted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+    )
+}
+
+/**
+ * Bestätigung vor dem Öffnen eines Links: zeigt, wohin er wirklich führt. Der Linktext einer Mail kann ein
+ * anderes Ziel vortäuschen. Erst „Öffnen“ ruft den Browser.
+ */
+@Composable
+private fun LinkCard(url: String, c: MailController, modifier: Modifier = Modifier) {
+    val clipboard = LocalClipboardManager.current
+    val mail = url.startsWith("mailto:", ignoreCase = true)
+    Surface(modifier.padding(16.dp).widthIn(max = 640.dp).fillMaxWidth(), shape = MaterialTheme.shapes.large, tonalElevation = 6.dp, shadowElevation = 8.dp) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(if (mail) "Nachricht schreiben an" else "Link öffnen?", style = MaterialTheme.typography.titleMedium)
+            if (mail) {
+                Text(mailtoAddresses(url).joinToString(", ").ifEmpty { url })
+            } else {
+                Text(linkHost(url).orEmpty(), fontWeight = FontWeight.Bold)
+                SelectionContainer { Text(url, style = MaterialTheme.typography.bodySmall, maxLines = 4, overflow = TextOverflow.Ellipsis) }
+                if (url.startsWith("http://", ignoreCase = true)) {
+                    Text("Diese Adresse ist nicht verschlüsselt (http).", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                TextButton(onClick = c::dismissLink) { Text("Abbrechen") }
+                TextButton(onClick = { clipboard.setText(AnnotatedString(if (mail) mailtoAddresses(url).joinToString(", ") else url)); c.dismissLink() }) { Text("Kopieren") }
+                Button(onClick = c::openLink) { Text(if (mail) "Schreiben" else "Öffnen") }
+            }
         }
     }
 }

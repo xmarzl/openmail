@@ -74,6 +74,13 @@ class ScreenshotTest {
         a.await("HTML-Mail offen") { it.detail?.id == "m3" && !it.busy }
         shot("07-lesen-html-als-text", a)
 
+        a.controller.openMessage(start.messages.first { it.id == "m2" })
+        a.await("Mail mit Zitat offen") { it.detail?.id == "m2" && !it.busy }
+        shot("13-text-neu-umbrochen", a)
+        a.controller.askLink("https://workshop.example.test/ablauf")
+        shot("14-link-bestaetigen", a)
+        a.controller.dismissLink()
+
         a.controller.reply(all = false)
         shot("08-antworten", a)
 

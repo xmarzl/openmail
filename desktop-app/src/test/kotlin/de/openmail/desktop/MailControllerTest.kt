@@ -159,6 +159,30 @@ class MailControllerTest {
         assertFalse(text.contains("pixel"))
     }
 
+    @Test fun `Link öffnet erst nach Bestätigung und nur erlaubte Ziele`() {
+        val a = app()
+        a.login()
+        a.controller.askLink("javascript:alert(1)")
+        a.controller.askLink("file:///etc/passwd")
+        assertNull(a.state.pendingLink)
+        a.controller.askLink("https://bank.example.test/konto")
+        assertEquals("https://bank.example.test/konto", a.state.pendingLink)
+        Thread.sleep(100)
+        assertTrue(a.events.none { it is UiEvent.OpenUrl && it.url.contains("bank") })
+        a.controller.dismissLink()
+        a.controller.openLink()
+        Thread.sleep(100)
+        assertTrue(a.events.none { it is UiEvent.OpenUrl && it.url.contains("bank") })
+        a.controller.askLink("https://bank.example.test/konto")
+        a.controller.openLink()
+        a.awaitEvent("Browser") { it is UiEvent.OpenUrl && it.url == "https://bank.example.test/konto" }
+        assertNull(a.state.pendingLink)
+        // mailto öffnet das eigene Schreiben-Fenster, nie ein fremdes Programm.
+        a.controller.askLink("mailto:bob@example.test?subject=x")
+        a.controller.openLink()
+        assertEquals(listOf("bob@example.test"), (a.state.pane as Pane.Composing).draft!!.to.map { it.email })
+    }
+
     @Test fun `schnelles Umschalten zeigt nie den Inhalt der vorigen Mail`() {
         val a = app()
         val start = a.login()

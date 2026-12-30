@@ -13,6 +13,7 @@
 - Tokens nur im Schlüsselbund des Systems (`KeyringSecretStore`). Nie in eine Datei, nie in Logs. Ohne Schlüsselbund nur im Arbeitsspeicher.
 - Pakete sprechen nur HTTPS. Klartext nur mit `-PallowCleartext=true` zu Loopback (Entwicklung).
 - Updates: automatische Suche einmal am Tag (abschaltbar), automatisches Installieren nur mit eigenem Schalter (Vorgabe aus). Installiert wird nur ein Paket mit passender SHA-256. In Befehle (`SelfUpdate.kt`) nie Text aus Dateinamen einsetzen.
+- Links aus Mails öffnen nie direkt: erst das volle Ziel zeigen (`askLink`, `openLink`), nur http, https, mailto.
 - Anhänge werden gespeichert, nie von der App geöffnet. HTML-Mails werden zu Text (`HtmlText.kt`), es gibt keinen Browser in der App.
 - Systemmeldungen nennen nur die Anzahl neuer Mails. Keine Logs mit Tokens oder Mailinhalt (kein `println`, kein `printStackTrace`).
 - Die App läuft je Benutzer nur einmal (Sperrdatei). Nicht entfernen: zwei Instanzen zerstören die Anmeldung (Token-Rotation).
@@ -23,8 +24,8 @@
 
 ## Offene Fragen
 - Signatur: Apple Developer ID mit Notarisierung und Windows-Zertifikat fehlen. Ohne sie warnen beide Systeme beim ersten Start.
-- Auf echtem macOS und Windows ungeprüft: Schlüsselbund, Systemmeldungen, Paketbau, Update-Ablauf. Liste in `docs/sicherheit.md`.
+- Tests und Paketbau laufen im CI auf macOS und Windows. Dort von Hand ungeprüft: Installation, Schlüsselbund, Systemmeldungen, Update-Ablauf. Liste in `docs/sicherheit.md`.
 - Gemeinsame Releases: Android sucht in `releases/latest` eine `.apk`, Desktop eine `.dmg` oder `.msi`. Ein Release braucht alle Pakete und eine gemeinsame Versionsnummer.
 - macOS mit Intel-Prozessor: der CI-Lauf baut nur für Apple Silicon.
 - Gemeinsamer Kern als eigenes Modul statt Dateiliste. Auch `MailController` und `MailViewModel` (Android) sind sich sehr ähnlich.
-- Nicht enthalten wie bei Android: Suche, Offline-Cache, Anhänge beim Senden. Zusätzlich offen: Links in Mails anklickbar, Bildschirmfoto-Schutz.
+- Nicht enthalten wie bei Android: Suche, Offline-Cache, Anhänge beim Senden. Zusätzlich offen: Bildschirmfoto-Schutz, formatierte Ansicht von HTML-Mails.

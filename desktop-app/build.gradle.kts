@@ -27,11 +27,11 @@ fun buildDefault(name: String): String = (project.findProperty(name) as String?)
 val androidMain = "../android-app/app/src/main/kotlin/de/openmail/mail"
 val androidTest = "../android-app/app/src/test/kotlin/de/openmail/mail"
 val sharedMain = listOf(
-    "Errors.kt", "Format.kt", "JmapClient.kt", "LoginConfig.kt", "Model.kt", "Net.kt", "OAuthClient.kt",
+    "Errors.kt", "Format.kt", "JmapClient.kt", "LoginConfig.kt", "MailText.kt", "Model.kt", "Net.kt", "OAuthClient.kt",
     "ServerPolicy.kt", "TokenSource.kt", "UiLogic.kt", "UpdateChecker.kt",
 )
 val sharedTest = listOf(
-    "Fakes.kt", "FormatTest.kt", "JmapBulkTest.kt", "JmapClientTest.kt", "LoginConfigTest.kt", "OAuthClientTest.kt",
+    "Fakes.kt", "FormatTest.kt", "JmapBulkTest.kt", "JmapClientTest.kt", "LoginConfigTest.kt", "MailTextTest.kt", "OAuthClientTest.kt",
     "ServerPolicyTest.kt", "SessionTokenSourceTest.kt", "UiLogicTest.kt", "UpdateCheckerTest.kt",
 )
 

@@ -89,7 +89,7 @@ macOS und Windows teilen sich einen Quelltext und sehen aus wie die Android-App.
 
 | Baustein | Was er tut | Stand |
 |---|---|---|
-| **[desktop-app](./desktop-app)** | Mail-Programm für macOS und Windows (Kotlin, Compose Multiplatform). Nutzt den Protokoll-Kern der Android-App. | Version 0.1.0, Tests grün, auf echten Geräten noch ungeprüft |
+| **[desktop-app](./desktop-app)** | Mail-Programm für macOS und Windows (Kotlin, Compose Multiplatform). Nutzt den Protokoll-Kern der Android-App. | Version 0.1.0. Tests und Pakete (`.dmg`, `.msi`) laufen im CI auf macOS und Windows. Von Hand auf echten Geräten noch ungeprüft |
 | **[apple-desktop-app](./apple-desktop-app)** | Verweis auf `desktop-app`, Offenes nur für macOS. | siehe `desktop-app` |
 | **[windows-desktop-app](./windows-desktop-app)** | Verweis auf `desktop-app`, Offenes nur für Windows. | siehe `desktop-app` |
 

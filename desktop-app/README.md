@@ -2,7 +2,7 @@
 
 Mail-Programm für den Rechner. Spricht JMAP gegen den Stalwart-Server. Kotlin, Compose Multiplatform, ein Quelltext für beide Systeme.
 
-Stand: 30.12.2026. Version 0.1.0. Nur Testdaten. Auf echtem macOS und Windows noch nicht gestartet (siehe „Stand der Prüfung“).
+Stand: 30.12.2026. Version 0.1.0. Nur Testdaten. Tests und Paketbau laufen auf echtem macOS und Windows (GitHub Actions). Von einem Menschen gestartet wurde die App dort noch nicht (siehe „Stand der Prüfung“).
 
 ## So meldet man sich an
 1. App starten und die Adresse des Mailservers eintragen, zum Beispiel `mail.example.com`.
@@ -27,7 +27,9 @@ Hinweis zum Begriff: Die App benutzt kein eigenes Client-Zertifikat. Der Server 
 - Lesen, Schreiben, Antworten, Allen antworten. Als gelesen oder ungelesen markieren.
 - Löschen mit „Rückgängig“ (im Papierkorb endgültig). Maus über einer Zeile zeigt den Papierkorb. Klick auf den Kreis wählt mehrere Mails aus.
 - Anhänge: ein Klick speichert in „Downloads“. Die App öffnet Anhänge nie selbst.
-- HTML-Mails erscheinen als Text. Linkziele stehen in Klammern dahinter.
+- Mailtext wird aufbereitet wie in der Android-App: hart umbrochene Zeilen fließen wieder, Zitate stehen eingerückt, eine lange zitierte Vorgängermail ist eingeklappt.
+- Links sind anklickbar. Ein Klick zeigt erst das volle Ziel, „Öffnen“ ruft den Browser. Mail-Adressen öffnen das eigene Schreiben-Fenster.
+- HTML-Mails ohne Textteil erscheinen als Text. Es gibt keinen Browser in der App.
 - Neue Mails: Prüfung alle 1, 5, 15 oder 30 Minuten, solange die App läuft. Die Systemmeldung nennt nur die Anzahl.
 - Einstellungen: Benachrichtigungen, Prüfabstand, Speicheranzeige, Updates, Info.
 - Updates: sucht einmal am Tag von selbst nach einer neuen Version (abschaltbar) und meldet einen Fund. Mit dem zweiten Schalter lädt und installiert die App von selbst (Vorgabe aus). Die manuelle Suche bleibt. Siehe Abschnitt „Updates“.
@@ -74,15 +76,16 @@ Die App merkt sich die zuletzt benutzte Adresse ohnehin.
 ```
 LC_ALL=C.UTF-8 ./gradlew test
 ```
-- 122 Tests des gemeinsamen Kerns, unverändert aus `../android-app/` (JMAP, OAuth, Token-Erneuerung, Adress-Regeln, Update-Prüfer, Oberflächenlogik).
-- 54 Tests der Desktop-App: Schlüsselbund-Ablage, Einstellungen, HTML zu Text, Ordner je System, Installation von Updates, und die Abläufe gegen einen Test-Server im Speicher (`FakeMailServer`): Anmeldung, Lesen, Löschen und Rückgängig, Senden, Anhang, Kontowechsel, Token-Erneuerung, Sperre, Neustart, neue Mails, automatische Updates.
+- 156 Tests des gemeinsamen Kerns, unverändert aus `../android-app/` (JMAP, OAuth, Token-Erneuerung, Adress-Regeln, Update-Prüfer, Mailtext, Oberflächenlogik).
+- 55 Tests der Desktop-App: Schlüsselbund-Ablage, Einstellungen, HTML zu Text, Ordner je System, Installation von Updates, und die Abläufe gegen einen Test-Server im Speicher (`FakeMailServer`): Anmeldung, Lesen, Löschen und Rückgängig, Senden, Anhang, Kontowechsel, Token-Erneuerung, Sperre, Neustart, neue Mails, automatische Updates.
 - `ScreenshotTest` zeichnet alle Ansichten ohne Bildschirm. Bilder ablegen: `./gradlew test --tests '*ScreenshotTest*' -Pscreenshots=/pfad`.
 
 Gegen eine lokale Dev-Instanz des Servers (`../mailserver/dev/`): `./gradlew run -PallowCleartext=true`, als Server `127.0.0.1:18480` eintragen.
 
 ## Stand der Prüfung
 Geprüft in einer Linux-Umgebung: alle Tests, Start der App, Start des gebauten Programmpakets mit eigener Java-Laufzeit, Ansichten per Bild.
-Nicht geprüft, weil dafür ein Mac oder Windows-Rechner nötig ist: Schlüsselbund, Systemmeldungen, `.dmg` und `.msi`, Anmeldung gegen einen echten Stalwart-Server über HTTPS.
+Geprüft auf macOS und Windows (GitHub Actions, 30.12.2026): alle Tests, Bau von `.dmg` und `.msi`.
+Nicht geprüft, weil dafür jemand am Mac oder Windows-Rechner sitzen muss: Installation und Start des Pakets, Schlüsselbund, Systemmeldungen, Installation eines Updates, Anmeldung gegen einen echten Stalwart-Server über HTTPS.
 Einzelheiten: [`docs/sicherheit.md`](docs/sicherheit.md).
 
 ## Aufbau

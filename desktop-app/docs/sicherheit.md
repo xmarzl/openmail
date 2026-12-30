@@ -1,7 +1,7 @@
 # Sicherheits-Prüfliste Desktop-App
 
 Stand: 30.12.2026. Ergebnis je Punkt mit Beleg. „Geprüft“ heißt: gesehen oder getestet, nicht angenommen.
-Alle Prüfungen liefen unter Linux. „Ungeprüft (Gerät)“ heißt: braucht einen echten Mac oder Windows-Rechner.
+Alle Prüfungen liefen unter Linux. Die Tests und der Paketbau laufen zusätzlich auf macOS und Windows (GitHub Actions, 30.12.2026: beide grün). „Ungeprüft (Gerät)“ heißt: braucht einen echten Mac oder Windows-Rechner.
 
 | # | Punkt | Ergebnis | Beleg |
 |---|---|---|---|
@@ -21,7 +21,7 @@ Alle Prüfungen liefen unter Linux. „Ungeprüft (Gerät)“ heißt: braucht ei
 | 14 | Anhänge als Download gekennzeichnet | Ungeprüft (Gerät) | `markAsDownloaded` schreibt `Zone.Identifier` (Windows) bzw. setzt die Quarantäne (macOS). Scheitert still. Wirkung auf den Systemen nicht geprüft. |
 | 15 | Systemmeldung ohne Inhalt | Geprüft | Text nur „Neue Nachricht“ oder „n neue Nachrichten“ (Test mit geheimem Betreff). Ungeprüft: Anzeige der Meldung auf macOS und Windows. |
 | 16 | Erste Prüfung meldet keine Altlasten | Geprüft | Test: der erste Lauf merkt nur den Zustand, derselbe Stand wird nie zweimal gemeldet. Gemerkt werden nur Mail-IDs im Arbeitsspeicher. |
-| 17 | Browser öffnet nur geprüfte Adressen | Geprüft (Code) | Die Anmeldeseite läuft durch `policy.adopt`. `openUrl` nimmt zusätzlich nur `https://`. Links aus Mails öffnet die App nicht. |
+| 17 | Browser öffnet nur geprüfte Adressen | Geprüft | Die Anmeldeseite läuft durch `policy.adopt`. Links aus Mails: ein Klick zeigt nur das volle Ziel mit Host, erst „Öffnen“ ruft den Browser. Erlaubt sind http (mit Warnung), https und mailto (`isAllowedLink` aus dem Kern). Test: `javascript:` und `file:` werden verworfen, ohne Bestätigung öffnet nichts, `mailto:` öffnet das eigene Schreiben-Fenster. |
 | 18 | Automatische Update-Suche | Geprüft | Einmal am Tag und nur bei eingeschaltetem Schalter (Tests: ausgeschaltet keine Anfrage, nach einer Suche ein Tag Pause). Anfrage ohne Token an die GitHub-API, sie enthält keine Daten des Nutzers. Die Prüfschleife für Mails ruft den Prüfer nicht. |
 | 19 | Update-Quelle und Integrität | Geprüft (Kern) | Gleicher `UpdateChecker` wie Android: nur HTTPS, nur GitHub-Hosts, SHA-256 Pflicht. Tests laufen hier mit. Die Signatur als zweite Sicherung fehlt am Rechner noch (ADR Entscheidung 8). |
 | 20 | Keine echte Serveradresse im Quelltext | Geprüft | Vorgaben außerhalb des Repos. `BuildInfo` im Probebau gelesen: Felder leer. Tests nutzen nur `example.test` und Loopback. |

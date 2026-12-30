@@ -1,5 +1,6 @@
 package de.openmail.desktop
 
+import de.openmail.mail.Address
 import de.openmail.mail.Attachment
 import de.openmail.mail.DeviceCode
 import de.openmail.mail.EmailDetail
@@ -28,7 +29,9 @@ import de.openmail.mail.UpdateResult
 import de.openmail.mail.buildReply
 import de.openmail.mail.hostOf
 import de.openmail.mail.initialLoginFields
+import de.openmail.mail.isAllowedLink
 import de.openmail.mail.loginFieldsFromSession
+import de.openmail.mail.mailtoAddresses
 import de.openmail.mail.markAsSeenTarget
 import de.openmail.mail.parseAddresses
 import de.openmail.mail.reinsertRows
@@ -124,6 +127,8 @@ data class UiState(
     val mailHost: String = "",
     val issuerHost: String = "",
     val detail: EmailDetail? = null,
+    /** Angeklickter Link, der auf Bestätigung wartet. Die Oberfläche zeigt das volle Ziel, bevor etwas geöffnet wird. */
+    val pendingLink: String? = null,
     val busy: Boolean = false,
     val error: String? = null,
     val info: String? = null,
@@ -447,7 +452,7 @@ class MailController(
     // --- Lesen -----------------------------------------------------------------------------------------------
 
     fun openMessage(summary: EmailSummary) {
-        _state.update { it.copy(pane = Pane.Reading(summary.id), detail = null) }
+        _state.update { it.copy(pane = Pane.Reading(summary.id), detail = null, pendingLink = null) }
         op {
             val client = jmap ?: return@op
             val d = client.email(summary.id)
@@ -500,7 +505,29 @@ class MailController(
         refreshBoxCounts()
     }
 
-    fun closePane() = _state.update { it.copy(pane = Pane.None, detail = null) }
+    fun closePane() = _state.update { it.copy(pane = Pane.None, detail = null, pendingLink = null) }
+
+    // --- Links in Mails --------------------------------------------------------------------------------------
+
+    /** Klick auf einen Link: öffnet nichts, merkt nur das Ziel. Nur http, https und mailto. */
+    fun askLink(url: String) {
+        if (isAllowedLink(url)) _state.update { it.copy(pendingLink = url) }
+    }
+
+    fun dismissLink() = _state.update { it.copy(pendingLink = null) }
+
+    /** Bestätigt: Web-Adressen gehen an den Browser, `mailto:` öffnet das eigene Schreiben-Fenster. */
+    fun openLink() {
+        val url = _state.value.pendingLink ?: return
+        _state.update { it.copy(pendingLink = null) }
+        if (!isAllowedLink(url)) return
+        if (url.startsWith("mailto:", ignoreCase = true)) {
+            val to = mailtoAddresses(url).map { Address(null, it) }
+            if (to.isNotEmpty()) compose(OutgoingMail(to = to, subject = "", body = ""))
+        } else {
+            _events.tryEmit(UiEvent.OpenUrl(url))
+        }
+    }
 
     // --- Liste: Löschen, Mehrfachauswahl ---------------------------------------------------------------------
 
