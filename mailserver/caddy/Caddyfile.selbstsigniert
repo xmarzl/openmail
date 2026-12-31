@@ -1,0 +1,47 @@
+# Reverse Proxy vor Stalwart (TLS_MODE=selbstsigniert): Zertifikat der lokalen Test-CA von Caddy. Nur für Tests und interne Netze.
+# Aufgaben und Regeln wie in Caddyfile.acme.
+{
+	admin off
+	local_certs
+	skip_install_trust
+	# Die Umleitung auf Port 80 steuert der Block unten selbst (mit Basic-Sperre).
+	auto_https disable_redirects
+	default_sni {$MAIL_HOSTNAME}
+}
+
+(stalwart) {
+	# Gesundheitsprüfung des Proxys selbst (Docker-Healthcheck). Sie fragt Stalwart nicht, denn Stalwart lehnt die
+	# Adresse 127.0.0.1 als weitergeleitete Client-Adresse ab.
+	handle /_proxy/health {
+		respond "ok" 200
+	}
+	handle {
+		@basic {
+			header_regexp Authorization (?i)^\s*basic\b
+		}
+		respond @basic "HTTP Basic ist nicht erlaubt. Bitte OAuth verwenden." 403
+		header Strict-Transport-Security "max-age=31536000"
+		reverse_proxy stalwart-proxy:8080 {
+			transport http {
+				proxy_protocol v2
+			}
+		}
+	}
+}
+
+{$MAIL_HOSTNAME}, :443 {
+	tls internal
+	import stalwart
+}
+
+http://{$MAIL_HOSTNAME}, http://:80 {
+	@basic {
+		header_regexp Authorization (?i)^\s*basic\b
+	}
+	handle @basic {
+		respond "HTTP Basic ist nicht erlaubt. Bitte OAuth verwenden." 403
+	}
+	handle {
+		redir https://{host}{uri} permanent
+	}
+}

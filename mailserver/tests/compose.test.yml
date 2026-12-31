@@ -1,0 +1,42 @@
+# Zusatz für die Tests: Gegenstellen im Docker-Netz (für "von außen erreichbar?").
+# probe: im selben Netz wie der Server (Port-Prüfung). Kein Port nach außen.
+# probe-extern: in einem eigenen Netz mit öffentlicher Adresse (203.0.113.0/24, Dokumentationsbereich nach RFC 5737).
+#   Der Proxy sieht Anfragen von dort wie Anfragen aus dem Internet (nicht privat, nicht lokal).
+# Image kommt aus der Umgebung (lauf.sh liest es aus docker-compose.yml).
+services:
+  probe:
+    image: "${PROBE_IMAGE:?}"
+    profiles: ["probe"]
+    labels:
+      projekt: openmail
+    entrypoint: ["sh"]
+    cap_drop: [ALL]
+    read_only: true
+  probe-extern:
+    image: "${PROBE_IMAGE:?}"
+    profiles: ["probe"]
+    labels:
+      projekt: openmail
+    entrypoint: ["sh"]
+    cap_drop: [ALL]
+    read_only: true
+    volumes:
+      - ./tests/extern:/extern:ro
+    networks:
+      extern: {}
+  proxy:
+    networks:
+      default: {}
+      extern: {}
+  # Nur im Test: Stalwart-HTTP auf dem Rechner (127.0.0.1), damit die Tests HTTP Basic normaler Konten direkt prüfen können.
+  stalwart:
+    ports:
+      - "127.0.0.1:${OM_DIREKT_PORT:-18090}:8080"
+
+networks:
+  extern:
+    labels:
+      projekt: openmail
+    ipam:
+      config:
+        - subnet: 203.0.113.0/24

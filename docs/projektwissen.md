@@ -1,6 +1,6 @@
 # Projektwissen OpenMail
 
-Stand: 30.12.2026.
+Stand: 31.12.2026.
 Sammelt, was über das Projekt bekannt ist. Quellen: `apple-mail-bridge/docs/`.
 
 ## Ziel
@@ -55,11 +55,13 @@ Sammelt, was über das Projekt bekannt ist. Quellen: `apple-mail-bridge/docs/`.
 - GitHub-Zugriff und Push laufen über ein lokales Werkzeug des Inhabers, Anleitung nicht im Repo.
 - Push ohne git-Credentials über die Git-Data-API. Werkzeug: `tools/push-api.py`.
 
-## Stand der Branches (30.12.2026)
-- `main`: erster Stand.
-- `server`: Server-Baustein (Draft-PR #1), noch nicht auf `main`.
-- `android`: 5 neuere Commits der Android-App, noch nicht auf `main`.
-- `claude/happy-knuth-gql1dj`: Desktop-App, baut auf `android` auf.
+## Stand der Branches (31.12.2026)
+- `main` enthält alle Bausteine: Server (vorher Branch `server`), Android (vorher Branch `android`), Desktop. Zusammengeführt auf Wunsch des Inhabers.
+
+## Entschieden (31.12.2026, Inhaber)
+- HTML-Ansicht ist die Vorgabe beim Lesen, in der Android-App und am Rechner. Text-Ansicht per Umschalter.
+- Automatische Update-Suche in allen Apps, automatisches Installieren je mit eigenem Schalter. Die Regel „Updates nur auf Nachfrage“ gilt nicht mehr.
+- Der Inhaber beschafft die Signaturen für macOS und Windows (`desktop-app/docs/signatur.md`).
 
 ## Offene Fragen
 - Desktop: Signatur für macOS und Windows, erster Start auf echten Geräten, gemeinsame Release-Nummern für Android und Desktop.

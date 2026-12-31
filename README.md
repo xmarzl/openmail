@@ -62,13 +62,13 @@ Ein Repo, ein Ordner pro Baustein. Ein Klick auf den Namen öffnet den Ordner.
 
 | Baustein | Was er tut | Stand |
 |---|---|---|
-| **[mailserver](./mailserver)** | Stalwart als fertiges Docker-Setup. Ein `docker compose up -d` auf dem Server genügt. | läuft und ist getestet, Review offen ([Draft-PR #1](https://github.com/xmarzl/openmail/pull/1)) |
+| **[mailserver](./mailserver)** | Stalwart als fertiges Docker-Setup. Ein `docker compose up -d` auf dem Server genügt. | läuft und ist getestet, auf `main` |
 
 ### Mobile Apps
 
 | Baustein | Was er tut | Stand |
 |---|---|---|
-| **[android-app](./android-app)** | Eigene Mail-App für Android. JMAP, OAuth, Tokens im Android Keystore. | Version 1 fertig, auf `main` |
+| **[android-app](./android-app)** | Eigene Mail-App für Android. JMAP, OAuth, Tokens im Android Keystore. | Version 1 auf `main`. Neue Leseansicht (HTML zuerst, Links anklickbar) und automatische Updates gebaut und getestet, auf einem Gerät noch ungeprüft |
 | **[ios-app](./ios-app)** | Eigene Mail-App für iOS. | geplant |
 
 ### Bridges
@@ -104,7 +104,7 @@ cp .env.example .env      # Domain, Hostname und Admin-Passwort eintragen
 docker compose up -d
 ```
 
-Die vollständige Anleitung mit DNS-Einträgen (MX, SPF, DKIM, DMARC), Update und Backup steht in `mailserver/README.md`. Der Baustein liegt bis zum Merge im Branch [`server`](https://github.com/xmarzl/openmail/tree/server) ([Draft-PR #1](https://github.com/xmarzl/openmail/pull/1)).
+Die vollständige Anleitung mit DNS-Einträgen (MX, SPF, DKIM, DMARC), Update und Backup steht in `mailserver/README.md`.
 
 ## Sicherheit
 

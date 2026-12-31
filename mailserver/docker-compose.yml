@@ -1,0 +1,215 @@
+# OpenMail Mailserver: Stalwart als fertiges Docker-Setup.
+# Start auf dem Server: cp .env.example .env, Werte setzen, dann `docker compose up -d`.
+# Ablauf: "einrichten" läuft einmal (Konfiguration, Domain, Konten, DKIM), danach startet "stalwart", danach "proxy".
+# Von außen offen sind HTTPS (443, Reverse Proxy), HTTP (80, nur ACME-Prüfung und Umleitung) und SMTP (25, direkt an Stalwart).
+# Stalwart selbst lauscht für HTTP nur im internen Docker-Netz (Port 8080, nicht veröffentlicht).
+name: openmail-mailserver
+
+x-stalwart: &stalwart
+  # Fester Tag plus Digest (geprüft am 14.12.2026). Update: siehe README, Abschnitt Update.
+  image: stalwartlabs/stalwart:v1.2.3@sha256:73444fbe4c57f17dd63eb0b602c3377d46089fc6887730e8eede34d7108d3191
+  labels:
+    projekt: openmail
+  # Container ohne unnötige Rechte: kein Root, keine Capabilities außer niedrige Ports, Dateisystem schreibgeschützt.
+  cap_drop: [ALL]
+  cap_add: [NET_BIND_SERVICE]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  tmpfs: ["/tmp"]
+  volumes:
+    - etc:/etc/stalwart
+    - daten:/var/lib/stalwart
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "5"}
+
+services:
+  # Einmalige Ersteinrichtung. Läuft bei jedem `up` kurz durch und endet sofort, wenn schon eingerichtet.
+  einrichten:
+    <<: *stalwart
+    entrypoint: ["/bin/sh", "/skripte/einrichten.sh"]
+    restart: "no"
+    volumes:
+      - etc:/etc/stalwart
+      - daten:/var/lib/stalwart
+      - ./scripts:/skripte:ro
+    environment:
+      MAIL_DOMAIN: "${MAIL_DOMAIN:?MAIL_DOMAIN fehlt in .env}"
+      MAIL_HOSTNAME: "${MAIL_HOSTNAME:?MAIL_HOSTNAME fehlt in .env}"
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:?ADMIN_PASSWORD fehlt in .env}"
+      FIRST_USER: "${FIRST_USER:?FIRST_USER fehlt in .env}"
+      FIRST_USER_PASSWORD: "${FIRST_USER_PASSWORD:?FIRST_USER_PASSWORD fehlt in .env}"
+      TLS_MODE: "${TLS_MODE:-acme}"
+      ACME_EMAIL: "${ACME_EMAIL:-}"
+      ACME_DIRECTORY: "${ACME_DIRECTORY:-https://acme-v02.api.letsencrypt.org/directory}"
+      # Fest, nie aus .env oder Umgebung: Mit "dev" fielen die Netzprüfungen der Einrichtung weg. Nur dev/compose.dev.yml setzt "dev".
+      OPENMAIL_MODUS: produktiv
+      EXTRA_ACCOUNTS: "${EXTRA_ACCOUNTS:-}"
+      # Der Verwalter meldet sich nur aus dem Adressbereich der Container im Werkzeug-Netz an (siehe unten), nicht von der Gateway-Adresse des Hosts.
+      # Kein Überschreiben aus .env: Die Einrichtung nimmt immer den Bereich. Netzangaben prüft sie und bricht bei Fehlern ab.
+      ADMIN_NETZE: "${WERKZEUG_BEREICH:-192.0.2.8/29}"
+      WERKZEUG_SUBNETZ: "${WERKZEUG_SUBNETZ:-192.0.2.0/28}"
+      WERKZEUG_BEREICH: "${WERKZEUG_BEREICH:-192.0.2.8/29}"
+      WERKZEUG_GATEWAY: "${WERKZEUG_GATEWAY:-192.0.2.1}"
+      WEITERLEITUNG_SUBNETZ: "${WEITERLEITUNG_SUBNETZ:-192.0.2.128/29}"
+      WEITERLEITUNG_GATEWAY: "${WEITERLEITUNG_GATEWAY:-192.0.2.129}"
+      WEITERLEITUNG_PROXY: "${WEITERLEITUNG_PROXY:-192.0.2.130}"
+      WEITERLEITUNG_STALWART: "${WEITERLEITUNG_STALWART:-192.0.2.131}"
+
+  stalwart:
+    <<: *stalwart
+    depends_on:
+      einrichten:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    stop_grace_period: 30s
+    networks:
+      default: {}
+      werkzeug: {}
+      proxy_netz:
+        # Feste Adresse (sonst nimmt Docker die Adresse des Proxys) und Name, unter dem der Proxy Stalwart erreicht (nur in diesem Netz gültig).
+        ipv4_address: ${WEITERLEITUNG_STALWART:-192.0.2.131}
+        aliases: [stalwart-proxy]
+    ports:
+      - "${BIND_IP:-0.0.0.0}:${SMTP_PORT:-25}:25"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/healthz/live || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 40s
+
+  # Reverse Proxy (Caddy): einziger Dienst mit veröffentlichtem HTTPS. Lehnt HTTP Basic immer ab (Bearer und OAuth gehen durch).
+  # Der Proxy hängt nie im Werkzeug-Netz (nur default und proxy_netz). Deshalb kann über ihn kein Verwalter-Zugriff entstehen.
+  # Die Zertifikate des Proxys liegen im Volume proxy_daten (nicht im Backup, sie werden bei Verlust neu ausgestellt).
+  proxy:
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    labels:
+      projekt: openmail
+    # Root im Container, aber ohne Capabilities außer niedrigen Ports und mit schreibgeschütztem Dateisystem.
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    depends_on:
+      stalwart:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      default: {}
+      proxy_netz:
+        # Feste Adresse: Nur diese eine Adresse darf Stalwart die Client-Adresse per PROXY-Protokoll melden.
+        ipv4_address: ${WEITERLEITUNG_PROXY:-192.0.2.130}
+    command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile.${TLS_MODE:-acme}", "--adapter", "caddyfile"]
+    ports:
+      - "${BIND_IP:-0.0.0.0}:${HTTPS_PORT:-443}:443"
+      - "${BIND_IP:-0.0.0.0}:${HTTP_PORT:-80}:80"
+    volumes:
+      - ./caddy:/etc/caddy:ro
+      - proxy_daten:/data
+      - proxy_konfig:/config
+    environment:
+      MAIL_HOSTNAME: "${MAIL_HOSTNAME:?MAIL_HOSTNAME fehlt in .env}"
+      ACME_EMAIL: "${ACME_EMAIL:-}"
+      ACME_DIRECTORY: "${ACME_DIRECTORY:-https://acme-v02.api.letsencrypt.org/directory}"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsSk -o /dev/null -H \"Host: $$MAIL_HOSTNAME\" https://127.0.0.1:443/_proxy/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 30s
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "5"}
+
+  # Zertifikat für SMTP (Port 25, STARTTLS): Stalwart holt es selbst bei Let's Encrypt (HTTP-01 über Port 80, der Proxy reicht die Prüfung durch).
+  # Das Zertifikat für HTTPS holt der Proxy selbst. Startet nach dem Server.
+  # Bleibt im Leerlauf und prüft stündlich. Bei TLS_MODE=selbstsigniert tut er nichts.
+  # Fehler (zum Beispiel kein Internet) bremsen den Mailserver nicht. Neuer Versuch nach 5 Minuten.
+  zertifikat:
+    <<: *stalwart
+    depends_on:
+      stalwart:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "/skripte/werkzeug.sh", "tls-wartung"]
+    restart: unless-stopped
+    networks: [werkzeug]
+    healthcheck:
+      disable: true
+    volumes:
+      - ./scripts:/skripte:ro
+    environment:
+      MAIL_DOMAIN: "${MAIL_DOMAIN:?MAIL_DOMAIN fehlt in .env}"
+      MAIL_HOSTNAME: "${MAIL_HOSTNAME:?MAIL_HOSTNAME fehlt in .env}"
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:?ADMIN_PASSWORD fehlt in .env}"
+      TLS_MODE: "${TLS_MODE:-acme}"
+      ACME_EMAIL: "${ACME_EMAIL:-}"
+      ACME_DIRECTORY: "${ACME_DIRECTORY:-https://acme-v02.api.letsencrypt.org/directory}"
+
+  # Wartungswerkzeuge (DNS-Einträge, Zertifikat-Zustand, Backup, Restore). Startet nur auf Aufruf: `docker compose run --rm werkzeug <befehl>`.
+  werkzeug:
+    <<: *stalwart
+    profiles: ["werkzeug"]
+    user: "0"
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    entrypoint: ["/bin/sh", "/skripte/werkzeug.sh"]
+    restart: "no"
+    networks: [werkzeug]
+    volumes:
+      - etc:/etc/stalwart
+      - daten:/var/lib/stalwart
+      - ./scripts:/skripte:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+    environment:
+      MAIL_DOMAIN: "${MAIL_DOMAIN:-}"
+      MAIL_HOSTNAME: "${MAIL_HOSTNAME:-}"
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:-}"
+      # Passwort eines Kontos: wird vom Wrapper konto.sh per Umgebung übergeben, nie als Argument.
+      KONTO_PASSWORT: "${KONTO_PASSWORT:-}"
+
+volumes:
+  etc:
+    labels:
+      projekt: openmail
+  daten:
+    labels:
+      projekt: openmail
+  proxy_daten:
+    labels:
+      projekt: openmail
+  proxy_konfig:
+    labels:
+      projekt: openmail
+
+networks:
+  default:
+    labels:
+      projekt: openmail
+  # Weiterleitungs-Netz: nur proxy (feste Adresse) und stalwart. Der Proxy reicht darüber HTTP an Stalwart (mit PROXY-Protokoll). Ohne Zugang nach außen.
+  proxy_netz:
+    internal: true
+    labels:
+      projekt: openmail
+    ipam:
+      config:
+        - subnet: ${WEITERLEITUNG_SUBNETZ:-192.0.2.128/29}
+          # Gateway ausdrücklich (die Adresse des Hosts in diesem Netz). Ohne Angabe nähme Docker still die erste Adresse.
+          # Die Einrichtung prüft, dass Proxy und Stalwart weder das Gateway noch Netz- oder Broadcast-Adresse sind.
+          gateway: ${WEITERLEITUNG_GATEWAY:-192.0.2.129}
+
+  # Werkzeug-Netz: nur stalwart, zertifikat und werkzeug. Ohne Zugang nach außen (internal), mit festem Subnetz.
+  # Nur aus diesem Subnetz darf sich der Verwalter anmelden. Das Subnetz liegt im Dokumentationsbereich 192.0.2.0/24 (RFC 5737),
+  # den es im Internet nie gibt und den kein anderes Netz auf dem Server belegt. Anderes Subnetz bei Konflikt: WERKZEUG_SUBNETZ und WERKZEUG_BEREICH in .env.
+  werkzeug:
+    internal: true
+    labels:
+      projekt: openmail
+    ipam:
+      config:
+        - subnet: ${WERKZEUG_SUBNETZ:-192.0.2.0/28}
+          # Container bekommen Adressen nur aus diesem Bereich. Die Gateway-Adresse des Hosts (192.0.2.1) liegt außerhalb.
+          # Nur dieser Bereich darf sich als Verwalter anmelden. Dann erreicht ein Prozess auf einem Linux-Host das Netz nicht als Verwalter.
+          ip_range: ${WERKZEUG_BEREICH:-192.0.2.8/29}
+          # Ohne diese Angabe nimmt Docker als Gateway die erste Adresse des Bereichs (gemessen). Das Gateway ist die Adresse des Hosts.
+          gateway: ${WERKZEUG_GATEWAY:-192.0.2.1}
