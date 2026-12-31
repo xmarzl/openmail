@@ -82,6 +82,7 @@ Gilt für jeden Weg, auch für eine eigene Bridge. Beleg: `bedrohungen.md` Absch
 - Gestohlenes Session-Token: Es umgeht MFA bis zum Ablauf oder Widerruf.
 - A13 mit Zugriff auf das lokale Bridge-Passwort: Wer es hat, liest über die Bridge mit, solange er auf dem Gerät läuft (Ableitung).
 - Mitlesen auf 127.0.0.1: Der Verkehr zwischen Mail-Programm und Bridge ist unverschlüsselt, wie beim Vorbild email-oauth2-proxy (`bridges-lizenzen.md`). Wer das mitlesen kann: ungeprüft. Grund: nicht recherchiert.
+- Stand 31.12.2026: Lokales TLS ist bewusst nicht umgesetzt. Begründung und Restrisiko (auch: fremdes Programm belegt den Port vor der Bridge): `sicherheit-bridge.md`.
 - A8: Schwachstellen im Mail-Server, in der Webmail oder in einer Bridge/JMAP-Schicht. Jede Schicht vergrößert die Angriffsfläche (Ableitung).
 - A9: Transport zwischen Mail-Servern. Dafür sind MTA-STS (RFC 8461) und DANE (RFC 7672) zuständig, nicht die Bridge.
 - Mail im Klartext auf dem Server und bei Gegenstellen. Ohne Ende-zu-Ende-Verschlüsselung sieht der Server-Betreiber die Inhalte (Ableitung).

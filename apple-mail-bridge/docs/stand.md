@@ -1,9 +1,27 @@
 # Stand mail-bridge
 
-- Stand: 05.12.2026
-- Lauf: Stufe L
-- Branch lokal und auf GitHub: `worktree-mail-bridge-m1`
-- Das GitHub-Repo ist derzeit privat.
+- Stand: 31.12.2026 (Bridge). Die Abschnitte ab „Entschieden am 05.12.2026“ sind der Stand vom 08.12.2026.
+- Repo: `xmarzl/openmail`, Ordner `apple-mail-bridge/`. Die Bridge war seit dem 14.12.2026 pausiert. Der Inhaber hat die Arbeit am 31.12.2026 wieder verlangt.
+
+## Bridge für macOS und Windows (31.12.2026)
+- Ein Quelltext für beide Systeme. Systemabhängig sind nur `mailbridge-apple/src/system.rs` und `kern/src/ablage.rs`.
+- Zwei Programme: `mailbridge` (Kommandozeile) und `mailbridge-dienst` (Autostart, unter Windows ohne Fenster).
+- Befehle: `anmelden` (Code, Browser), `start`, `status`, `einrichtung`, `abmelden`, `passwort-neu`, `autostart an|aus|status`, `selbsttest`.
+- IMAP für echte Mail-Programme: alle Ordner mit SPECIAL-USE, dauerhafte UIDs und UIDVALIDITY, FETCH mit BODYSTRUCTURE und Teilen, STORE, EXPUNGE, COPY, MOVE, APPEND, SEARCH, NOOP und IDLE mit Meldung neuer Mails. Liste: `mailbridge-apple/CLAUDE.md`.
+- SMTP lokal mit AUTH PLAIN und AUTH LOGIN. Senden per JMAP, Kopie in „Gesendet“ ohne Doppel.
+- Tokens im Schlüsselbund des Systems (Crate `keyring`). Nur eine Instanz je Benutzer. Gerätesperre löscht lokal.
+- Geprüft:
+  - 59 Unit-Tests (16 Kern, 43 Bridge), Clippy ohne Warnung für Linux und für das Ziel Windows.
+  - End-zu-End gegen Stalwart v1.2.3: 5 Tests `test_bridge`, 9 Tests `test_bridge_imap` (imaplib, smtplib), 2 Tests `test_bridge_programme` (mbsync, curl). Alle 16 grün.
+  - CI auf macOS und Windows: Bauen, Unit-Tests, Clippy, Schlüsselbund (`selbsttest`), Autostart anlegen und entfernen. macOS zusätzlich für Intel gebaut.
+  - Messwerte und Läufe: `docs/pruefergebnisse.md`. Prüfliste: `docs/sicherheit-bridge.md`.
+- Ungeprüft:
+  - Apple Mail, Outlook, Thunderbird. Kein echtes Mail-Programm lief bisher an der Bridge.
+  - Die Bridge selbst gegen einen Server unter macOS oder Windows (der Prüfaufbau läuft nur unter Linux).
+  - Schlüsselbund und Autostart auf echten Geräten (nur im CI).
+  - HTTPS zu einem echten Server. Große Postfächer. Lange Laufzeit.
+- Bewusst nicht umgesetzt: lokales TLS (Begründung in `docs/sicherheit-bridge.md`).
+- Anleitung für Nutzer: `docs/mail-programm-einrichten.md`.
 
 ## Entschieden am 05.12.2026
 - E1: Weg B. Bridge plus Apps, volles Zielbild. Abweichung von der Empfehlung (Stufenplan A dann C).
@@ -70,17 +88,21 @@
 - Übergang für iPhone, bis `appmail-ios` fertig ist: offen.
 - Alle Arbeitstage sind Einschätzungen ohne Quelle.
 
-## Grenzen des Bridge-Kerns
-- Kein lokales TLS zwischen Mail-Programm und Bridge.
-- UIDs sind nicht dauerhaft.
-- Es fehlen IMAP-Befehle wie STORE / IDLE / SEARCH und weitere Ordner.
-- Getestet ist nur mit einem Python-Client. Ein echtes Mail-Programm ist ungeprüft.
+## Grenzen der Bridge (31.12.2026)
+- Kein lokales TLS zwischen Mail-Programm und Bridge (bewusst, `docs/sicherheit-bridge.md`).
+- Kein echtes Mail-Programm geprüft.
 - HTTPS zwischen Bridge und Server ist ungeprüft. Der Prüfaufbau läuft über HTTP.
-- Der macOS-Schlüsselbund lief in keinem Test.
-- `imap-codec` ist als Alpha-Version 2.0.0-alpha.10 festgelegt (P5 in `docs/pruefergebnisse.md`).
-- Der Test zur überlangen SMTP-Zeile kann laut Review gelegentlich scheitern. Grund: Die Bridge schließt direkt nach der Antwort 500.
+- `imap-codec` ist als Alpha-Version 2.0.0-alpha.10 festgelegt (P5 in `docs/pruefergebnisse.md`). Es zieht `chrono` nach, das OSV als nicht mehr gepflegt führt.
+- Nicht umgesetzt: CONDSTORE, QRESYNC, ESEARCH, SORT, THREAD, LITERAL+, BINARY, QUOTA, echtes SUBSCRIBE.
+- IDLE fragt den Server alle 5 s, es gibt kein Push.
+- SELECT liest IDs und Markierungen aller Mails eines Ordners. Mit sehr großen Ordnern ungemessen.
+- Der JMAP-Filter `header` fand im Test keine Message-ID. SEARCH HEADER kann deshalb leer bleiben (nur für Message-ID gesehen, sonst ungeprüft).
+- Kein Installationspaket, keine Signatur, keine Updates.
+- Ein Postfach je Benutzer des Rechners.
+- Behoben seit dem 08.12.2026: UIDs sind dauerhaft, STORE / IDLE / SEARCH und alle Ordner gehen, der Schlüsselbund lief im CI.
 
 ## Nächster Schritt
-- Bridge für ein echtes Mail-Programm ausbauen: fehlende IMAP-Befehle / dauerhafte UIDs / lokales TLS.
+- Bridge auf einem echten Mac mit Apple Mail und auf einem echten Windows-Rechner mit Outlook und Thunderbird einrichten (`docs/mail-programm-einrichten.md`). Abweichungen festhalten und beheben.
+- Danach: Installationspaket und Signatur (wie bei der Desktop-App), lokales TLS neu bewerten.
 - P8 prüfen: Authelia und Authentik als externe Login-Dienste.
 - Der Auftraggeber entscheidet E6 und E9.

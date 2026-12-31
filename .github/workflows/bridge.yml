@@ -110,5 +110,11 @@ jobs:
         run: make test
       - name: Bridge mit imaplib und smtplib
         run: make test-bridge
+      # Ubuntu liefert für mbsync ein AppArmor-Profil, das nur die Konfiguration im Benutzerordner erlaubt.
+      # Der Test legt Konfiguration und Maildir in einen Wegwerf-Ordner. Deshalb wird das Profil hier entladen.
       - name: Bridge mit mbsync und curl
-        run: make test-bridge-programme
+        run: |
+          for profil in /etc/apparmor.d/*mbsync* /etc/apparmor.d/*isync*; do
+            if [ -e "$profil" ]; then sudo apparmor_parser -R "$profil" && echo "AppArmor-Profil entladen: $profil"; fi
+          done
+          make test-bridge-programme

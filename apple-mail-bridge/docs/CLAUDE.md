@@ -4,6 +4,7 @@
 - Dokumentation des Projekts mail-bridge.
 - Einstieg: `auftrag.md`. Stand: `stand.md`.
 - Recherche liegt in `recherche/`.
+- Bridge: `mail-programm-einrichten.md` (Anleitung für Nutzer), `sicherheit-bridge.md` (Prüfliste), `pruefergebnisse.md` (Messwerte), `lizenzen-abhaengigkeiten.md`.
 
 ## Regeln
 - Sprache Deutsch. Fachbegriffe bleiben englisch.

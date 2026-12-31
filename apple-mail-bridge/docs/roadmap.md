@@ -8,6 +8,10 @@
 - Prüfpunkte P1 bis P8: `docs/entscheidungen.md` Abschnitt "Prüfpunkte".
 - Repo-Aufbau (7 Ordner, ein Repo, keine Submodule): `docs/entscheidungen.md` Abschnitt "Bausteine und Repo-Aufbau".
 
+## Stand 31.12.2026
+- Die Bridge für macOS und Windows entsteht aus einem Quelltext in `apple-mail-bridge/`. M5 (macOS) und M6 (Windows) teilen sich damit den Code.
+- Erreicht: IMAP-Umfang für echte Mail-Programme, dauerhafte UIDs, Schlüsselbund, Autostart, CI auf beiden Systemen. Offen: Prüfung mit echten Mail-Programmen, Paket, Signatur, Updates. Details: `docs/stand.md`.
+
 ## Nächster Meilenstein
 - M2b: Bridge-Kern als Kommandozeilen-Programm für macOS in Rust.
 - Er läuft gegen den vorhandenen Prüfaufbau (`pruefaufbau/`, Stalwart v1.2.3 im Container).
