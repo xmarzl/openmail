@@ -688,6 +688,8 @@ final class MailModel {
             startLogin()
         case "anmeldung":
             login.server = ""
+        case "schluesselbund":
+            login.notice = KeychainStore.selfTest()
         case "menue":
             drawerOpen = true
         case "konten":
@@ -705,7 +707,8 @@ final class MailModel {
         case "schreiben":
             if let m = messages.first(where: { $0.id == "m2" }) { await open(m) }
             reply(all: true)
-            compose?.body = "Hallo Bernd,\n\nDonnerstag um 14 Uhr passt.\n\nGruß\nAlice" + (compose?.body ?? "")
+            let quoted = compose?.body ?? ""
+            compose?.body = "Hallo Bernd,\n\nDonnerstag um 14 Uhr passt.\n\nGruß\nAlice" + quoted
         case "neu":
             newMessage()
         case "einstellungen":

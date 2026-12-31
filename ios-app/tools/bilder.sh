@@ -20,7 +20,9 @@ foto() {
   sleep "$wait"
   xcrun simctl io "$UDID" screenshot "$OUT/$name.png" >/dev/null 2>&1
   # Läuft die App nach dem Bild nicht mehr, ist sie abgestürzt: Das Bild zeigt dann nicht die App.
-  if xcrun simctl spawn "$UDID" launchctl list | grep -q "$ID"; then
+  local running
+  running="$(xcrun simctl spawn "$UDID" launchctl list 2>/dev/null || true)"
+  if [[ "$running" == *"$ID"* ]]; then
     echo "Bild: $name"
   else
     echo "FEHLER: App läuft nach '$screen' nicht mehr (Bild $name)"
@@ -46,6 +48,7 @@ foto 16-neue-nachricht neu
 foto 13-neue-nachrichten neue
 foto 14-einstellungen einstellungen
 foto 15-geloescht geloescht
+foto 17-selbsttest-schluesselbund schluesselbund
 
 xcrun simctl ui "$UDID" appearance dark
 foto 20-dunkel-posteingang start 6

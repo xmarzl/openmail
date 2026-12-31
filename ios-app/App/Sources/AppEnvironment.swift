@@ -30,7 +30,7 @@ struct AppEnvironment: @unchecked Sendable {
     /// Schein-Server mit Testdaten (`example.test`). Kein Netz, kein Schlüsselbund, eigene flüchtige Einstellungen.
     private static func demo(screen: String?) -> AppEnvironment {
         let server = DemoServer.withSampleData()
-        let loggedOut = screen == "anmeldung" || screen == "code"
+        let loggedOut = screen == "anmeldung" || screen == "code" || screen == "schluesselbund"
         if screen == "code" { server.pendingPolls = -1 }
         let suite = "de.openmail.ios.demo"
         UserDefaults.standard.removePersistentDomain(forName: suite)

@@ -8,9 +8,13 @@ import OpenMailKern
 /// - `kSecAttrSynchronizable` ist aus.
 /// Kein eigenes Verschlüsseln: das macht der Schlüsselbund. Nichts davon landet in UserDefaults, Dateien oder Logs.
 final class KeychainStore: SecretStore, @unchecked Sendable {
-    private let service = "de.openmail.ios.sitzung"
+    private let service: String
     private let account = "sitzung"
     private let lock = NSLock()
+
+    init(service: String = "de.openmail.ios.sitzung") {
+        self.service = service
+    }
 
     private var query: [String: Any] {
         [
@@ -50,4 +54,20 @@ final class KeychainStore: SecretStore, @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         SecItemDelete(query as CFDictionary)
     }
+
+    #if DEBUG
+    /// Nur Debug-Build: prüft Speichern, Lesen und Löschen mit einem eigenen Eintrag und erfundenen Werten.
+    /// Der Eintrag der echten Anmeldung wird nicht berührt.
+    static func selfTest() -> String {
+        let store = KeychainStore(service: "de.openmail.ios.selbsttest")
+        store.clear()
+        let probe = StoredSession(serverUrl: "https://mail.example.test/", issuerUrl: "https://mail.example.test/", clientId: "selbsttest",
+                                  accessToken: "probe-a", refreshToken: "probe-r")
+        store.save(probe)
+        let read = store.load() == probe
+        store.clear()
+        let gone = store.load() == nil
+        return "Selbsttest Schlüsselbund: gespeichert und gelesen \(read ? "ja" : "NEIN"), gelöscht \(gone ? "ja" : "NEIN")."
+    }
+    #endif
 }
