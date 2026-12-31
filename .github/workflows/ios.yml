@@ -1,0 +1,27 @@
+# iOS-App: Kern testen, App für den Simulator bauen, Bildschirmfotos im Demo-Modus (nur Testdaten, kein Netz).
+# Kein Signieren, kein TestFlight: dafür fehlen Zertifikat und Konto (siehe ios-app/docs/verteilung.md).
+name: iOS
+
+on:
+  push:
+    paths:
+      - "ios-app/**"
+      - ".github/workflows/ios.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  kern:
+    name: Kern (swift test)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Werkzeuge
+        run: |
+          xcodebuild -version
+          swift --version
+      - name: Tests des Kerns
+        working-directory: ios-app/Kern
+        run: swift test

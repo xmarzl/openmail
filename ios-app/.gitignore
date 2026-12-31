@@ -1,0 +1,13 @@
+build/
+.build/
+.swiftpm/
+*.xcodeproj
+*.xcworkspace
+DerivedData/
+App/Generated/
+Package.resolved
+xcuserdata/
+*.mobileprovision
+*.p12
+*.p8
+*.cer
