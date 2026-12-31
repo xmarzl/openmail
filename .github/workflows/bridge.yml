@@ -58,7 +58,9 @@ jobs:
         run: target/release/mailbridge selbsttest
       - name: Status mit Schlüsselbund (nicht angemeldet)
         timeout-minutes: 3
-        run: target/release/mailbridge status --datenordner "$RUNNER_TEMP/bridge-daten" | tee status.txt && grep -q "Angemeldet: nein" status.txt
+        run: |
+          target/release/mailbridge status --datenordner "$RUNNER_TEMP/bridge-daten" | tee "$RUNNER_TEMP/status.txt"
+          grep -q "Angemeldet: nein" "$RUNNER_TEMP/status.txt"
       - name: Autostart einrichten und entfernen
         timeout-minutes: 3
         run: |
