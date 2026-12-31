@@ -50,11 +50,12 @@ struct RootView: View {
                 SnackbarView(snack: snack)
                     .frame(maxHeight: .infinity, alignment: .bottom)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .zIndex(2)
             }
             // Gegenstück zu FLAG_SECURE, so weit iOS es erlaubt: Sobald die App nicht mehr aktiv ist
             // (App-Umschalter, Sperre), liegt eine Abdeckung über dem Inhalt. Die Vorschau zeigt dann keine Mail.
             if phase != .active {
-                PrivacyCover()
+                PrivacyCover().zIndex(3)
             }
         }
         .animation(.easeOut(duration: 0.2), value: model.snack)

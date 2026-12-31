@@ -312,14 +312,16 @@ struct LinkSheet: View {
                     Spacer(minLength: 0)
                     Button("Abbrechen") { model.dismissLink() }
                         .foregroundStyle(Theme.primary)
-                        .padding(.horizontal, 12)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.horizontal, 8)
                         .frame(minHeight: 44)
                     Button("Kopieren") { model.copyLink() }
                         .buttonStyle(OutlinedButtonStyle())
-                        .frame(width: 112)
+                        .frame(width: 104)
                     Button(mail ? "Schreiben" : "Öffnen") { model.openLink() }
                         .buttonStyle(FilledButtonStyle())
-                        .frame(width: 112)
+                        .frame(width: 104)
                 }
             }
             .padding(.horizontal, 24)

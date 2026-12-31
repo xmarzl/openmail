@@ -706,6 +706,8 @@ final class MailModel {
             if let m = messages.first(where: { $0.id == "m2" }) { await open(m) }
             reply(all: true)
             compose?.body = "Hallo Bernd,\n\nDonnerstag um 14 Uhr passt.\n\nGruß\nAlice" + (compose?.body ?? "")
+        case "neu":
+            newMessage()
         case "einstellungen":
             await showSettings()
         case "neue":
