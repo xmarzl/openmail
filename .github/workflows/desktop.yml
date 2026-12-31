@@ -1,5 +1,6 @@
 # Baut und testet die Desktop-App auf macOS und Windows und hängt die Pakete als Artefakte an den Lauf.
-# Die Pakete sind nicht signiert. Es wird nichts veröffentlicht.
+# Ohne Geheimnisse sind die Pakete nicht signiert. Mit den Geheimnissen aus desktop-app/docs/signatur.md
+# wird das macOS-Paket signiert und notarisiert. Es wird nichts veröffentlicht.
 name: Desktop-App
 
 on:
@@ -27,6 +28,13 @@ jobs:
             task: packageMsi
             ordner: msi
     runs-on: ${{ matrix.os }}
+    env:
+      MAC_CERT_P12: ${{ secrets.MAC_CERT_P12 }}
+      MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+      MAC_SIGN_IDENTITY: ${{ secrets.MAC_SIGN_IDENTITY }}
+      MAC_NOTARY_APPLE_ID: ${{ secrets.MAC_NOTARY_APPLE_ID }}
+      MAC_NOTARY_PASSWORD: ${{ secrets.MAC_NOTARY_PASSWORD }}
+      MAC_NOTARY_TEAM_ID: ${{ secrets.MAC_NOTARY_TEAM_ID }}
     defaults:
       run:
         shell: bash
@@ -40,7 +48,31 @@ jobs:
       - name: Tests
         run: ./gradlew test -Pneutral=true
       - name: Paket bauen
+        if: ${{ !(runner.os == 'macOS' && env.MAC_CERT_P12 != '') }}
         run: ./gradlew ${{ matrix.task }} -Pneutral=true
+      # Nur macOS und nur, wenn der Inhaber die Geheimnisse hinterlegt hat (docs/signatur.md). Noch nie gelaufen.
+      - name: Zertifikat einrichten (macOS)
+        if: ${{ runner.os == 'macOS' && env.MAC_CERT_P12 != '' }}
+        run: |
+          KC="$RUNNER_TEMP/signatur.keychain-db"
+          KC_PW="$(openssl rand -hex 16)"
+          echo "$MAC_CERT_P12" | base64 --decode > "$RUNNER_TEMP/zertifikat.p12"
+          security create-keychain -p "$KC_PW" "$KC"
+          security set-keychain-settings -lut 3600 "$KC"
+          security unlock-keychain -p "$KC_PW" "$KC"
+          security import "$RUNNER_TEMP/zertifikat.p12" -k "$KC" -P "$MAC_CERT_PASSWORD" -T /usr/bin/codesign -T /usr/bin/productsign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KC_PW" "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" login.keychain-db
+          rm -f "$RUNNER_TEMP/zertifikat.p12"
+      - name: Paket bauen, signieren, notarisieren (macOS)
+        if: ${{ runner.os == 'macOS' && env.MAC_CERT_P12 != '' }}
+        run: |
+          ./gradlew notarizeDmg -Pneutral=true \
+            -Pcompose.desktop.mac.sign=true \
+            "-Pcompose.desktop.mac.signing.identity=$MAC_SIGN_IDENTITY" \
+            "-Pcompose.desktop.mac.notarization.appleID=$MAC_NOTARY_APPLE_ID" \
+            "-Pcompose.desktop.mac.notarization.password=$MAC_NOTARY_PASSWORD" \
+            "-Pcompose.desktop.mac.notarization.teamID=$MAC_NOTARY_TEAM_ID"
       - name: Protokoll des Paketbaus bei Fehler
         if: failure()
         run: cat build/compose/logs/*/*.txt 2>/dev/null | tail -n 60 || true
