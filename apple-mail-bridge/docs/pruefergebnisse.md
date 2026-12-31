@@ -109,6 +109,70 @@
   - Kein HTTPS zum Server getestet (Test-Server hat kein Zertifikat).
   - Ungeprüft: ob Stalwart den From-Header einer eingereichten Mail gegen die Identität prüft. Geprüft wird von der Bridge nur der Umschlag-Absender (MAIL FROM) gegen die Identitäten.
 
+## Bridge für echte Mail-Programme (31.12.2026)
+- Stand: 2026-12-31. Server: derselbe Stalwart v1.2.3 mit Digest wie oben.
+- Messung 1 (CI): GitHub Actions, Ablauf „Bridge“ (`.github/workflows/bridge.yml`), Lauf 53010588405, Commit `5c3319c`. Ubuntu 26.04 mit Docker 29.4.2, macOS (Apple Silicon), Windows. Rust 1.101.0. Alle 3 Jobs grün.
+- Messung 2 (Entwicklung): Linux ohne Docker. Der Stalwart aus dem Image lief dort direkt als Prozess, eingerichtet wie in `einrichten.py`, aber alle Listener auf 127.0.0.1. Gleiche Tests, gleiche Ergebnisse. Dieser Weg steht nicht im Repo.
+- Kein echtes Mail-Programm (Apple Mail, Outlook, Thunderbird) lief an der Bridge. Clients waren Python `imaplib` und `smtplib`, `mbsync` 1.5.1 (isync) und `curl`.
+
+### Läufe im CI (Lauf 53010588405)
+| Job | Was lief | Ergebnis |
+|---|---|---|
+| pruefaufbau (Ubuntu) | `make pruefen`: 59 Unit-Tests (16 Kern, 43 Bridge), Clippy | grün |
+| | `make test`: 8 Tests der Prüfpunkte | grün, P1 / P2 / P3 / P7 bestanden, P6 teilweise wie am 04.12.2026 |
+| | `make test-bridge`: 5 Tests `test_bridge`, 9 Tests `test_bridge_imap` | grün (14 Tests in 53 s) |
+| | `make test-bridge-programme`: 2 Tests mit mbsync und curl | grün |
+| programm (macOS) | `cargo build --release`, 59 Unit-Tests, Clippy, `selbsttest`, `status`, `autostart an` / `aus`, Bau für Intel | grün |
+| programm (Windows) | `cargo build --release`, 59 Unit-Tests, Clippy, `selbsttest`, `status`, `autostart an` / `aus` | grün |
+- Nach diesem Lauf kam ein Unit-Test dazu (Tokens nur an den Server der Anmeldung): lokal 60 Unit-Tests grün.
+- Läufe davor: 53009164251 (Ablaufdatei unlesbar, YAML), 53009222555 und 53009795478 (rot, Gründe unter „Was im CI anzupassen war“).
+
+### Messwerte (CI, `make test-bridge`)
+- Ordner: LIST zeigt alle 7 Ordner des Servers, Sonderordner mit `\Drafts`, `\Sent`, `\Trash`, `\Junk`. CREATE, RENAME, DELETE, STATUS mit Umlaut („Prüfung …“) und Unterordner. Gegenprobe per JMAP.
+- UIDs: UIDVALIDITY und UIDs gleich über zwei Verbindungen und erneutes SELECT. UIDNEXT in SELECT und STATUS gleich. Dateien im Datenordner (`bridge.lock`, `einstellungen.json`, `uids.json`) ohne lokales Passwort, Token, Betreff.
+- FETCH: Mail mit Text, HTML und Anhang (8027 Byte). Kopfzeilen-Abruf mit `BODY.PEEK[HEADER.FIELDS (...)]` in der Form von Thunderbird und von Apple Mail. `BODY.PEEK[]` Byte für Byte gleich der abgelegten Mail, auch in Stücken zu 1000 Byte. BODYSTRUCTURE nennt alle Teile, `BODY.PEEK[1.1]`, `[1.2]`, `[2]`, `[2.MIME]` stimmen, der Anhang ist nach base64 gleich. `BODY[...]` ohne PEEK setzt `\Seen` am Server, mit EXAMINE nicht.
+- STORE und SEARCH: `\Seen`, `\Flagged`, `\Answered`, `\Draft`, `$Forwarded` gesetzt, ersetzt und gelöscht, am Server als Keywords gefunden. SEARCH nach Markierung, UID-Bereich, NOT, OR, Datum, Größe (Bridge) und BODY, FROM, SUBJECT (Server).
+- COPY, MOVE, EXPUNGE: COPY legt eine zweite Mail an (COPYUID, eigene Markierungen). MOVE in den Papierkorb hängt die Mail um. UID EXPUNGE, EXPUNGE und CLOSE löschen am Server. CLOSE nach EXAMINE löscht nichts.
+- APPEND: Entwurf mit `\Draft \Seen` und Datum abgelegt (APPENDUID), INTERNALDATE in UTC zurück, byte-gleich gelesen.
+- Senden: SMTP mit AUTH LOGIN und AUTH PLAIN. Kopie in „Gesendet“ genau einmal, egal ob das Mail-Programm vor oder nach dem Senden per APPEND ablegt. Fremder Absender: 550, nichts abgelegt.
+- Neue Mail: NOOP meldet EXISTS. IDLE meldet eine neue Mail nach 5,4 s (Takt 5 s), dazu eine geänderte Markierung (FETCH FLAGS) und ein Löschen (EXPUNGE) von einer anderen Verbindung.
+- Anmeldung und Grenzen: AUTHENTICATE PLAIN geht. Das Postfach-Passwort wird an der Bridge abgelehnt. 3 Fehlversuche dauern mindestens 3 s, dann BYE. 40 000 Byte vor der Anmeldung: BYE. Literal mit 99 999 999 Byte: BAD, Verbindung bleibt nutzbar. Von 48 gleichzeitigen Verbindungen wurden 10 abgewiesen (Grenze 40, weitere Verbindungen des Tests waren noch offen).
+- Sperre: wie in M2b, SELECT abgelehnt nach 0,1 s, SMTP DATA 554. Neu: `uids.json` ist danach gelöscht.
+- mbsync: gleicht alle Ordner in ein Maildir ab. Zweiter Lauf lädt nichts neu. Lokal gesetztes „gelesen“ und lokales Löschen kommen am Server an, ein lokal angelegter Entwurf entsteht am Server per APPEND genau einmal, eine am Server gesetzte Markierung kommt lokal an.
+- curl: listet Ordner, sucht per `UID SEARCH SUBJECT` und lädt eine Mail.
+
+### Messwerte (CI, macOS und Windows)
+- Schlüsselbund: `mailbridge selbsttest` schreibt, liest und löscht einen Testeintrag (kurzer Wert und 2560 Zeichen, also gestückelt) im macOS-Schlüsselbund und im Windows Credential Manager. Beide grün, ohne Nachfrage des Systems auf den CI-Rechnern.
+- `mailbridge status` liest den echten Schlüsselbund und meldet „Angemeldet: nein“.
+- Autostart: `autostart an` legt unter macOS die LaunchAgent-Datei an und unter Windows den Run-Eintrag, `autostart status` meldet „an“, `autostart aus` entfernt ihn wieder.
+- Sperrdatei, Datenordner, Dateirechte: über die Unit-Tests auf beiden Systemen.
+- Nicht gemessen: die Bridge gegen einen Server unter macOS oder Windows. Der Start bei einer echten Anmeldung am Rechner.
+
+### Befunde am Server (Stalwart v1.2.3)
+- Der JMAP-Filter `header` (`["Message-ID", Wert]`, mit und ohne spitze Klammern, auch nur der Name) fand keine Mail und meldete keinen Fehler. Die Bridge sucht die Kopie in „Gesendet“ deshalb unter den 50 neuesten Mails und vergleicht `messageId` selbst. IMAP `SEARCH HEADER` kann aus demselben Grund leer bleiben.
+- Die Textsuche (`subject`, `body`) findet eine neue Mail erst nach kurzer Zeit (Index). Die Tests warten bis zu 30 s. Gemessen wurde die Verzögerung nicht.
+- Stalwart setzt die Keywords `$hasattachment` und `$hasnoattachment` selbst. Sie bleiben auch nach `STORE FLAGS ()`. Die Bridge zeigt sie als Markierungen an.
+- `header:Name:asRaw:all` in `Email/get` geht (Grundlage für den schnellen Abruf von HEADER.FIELDS).
+- `Email/import` aus dem Blob einer vorhandenen Mail legt eine eigene Mail an (Grundlage für COPY).
+
+### Was im CI anzupassen war
+- `test_08_port_8080_nicht_belegt`: Docker 29.4.2 zeigt in `docker ps` auch Ports, die das Image nur nennt (EXPOSE, ohne Veröffentlichung). Der Test wertet jetzt nur Einträge mit Pfeil (veröffentlicht) und fragt zusätzlich vom Host, ob der Test-Server auf dem verbotenen Port antwortet. Die genaue Prüfung über `docker inspect` war schon vorher grün.
+- mbsync unter Ubuntu 26.04: ein AppArmor-Profil erlaubt die Konfiguration nur im Benutzerordner. Der CI-Lauf entlädt das Profil, weil der Test einen Wegwerf-Ordner nutzt.
+- Die Ablaufdatei hatte einen YAML-Fehler (Doppelpunkt in einem einzeiligen Befehl).
+
+### P5: Nachtrag
+- `imap-codec` 2.0.0-alpha.10 liest alle Befehle, die die Tests brauchen, und 23 Befehle in der Form, wie Apple Mail, Thunderbird und Outlook sie nach bisherigem Wissen senden (Unit-Test `befehle_der_mail_programme_sind_lesbar`; nicht an echten Programmen mitgeschnitten). Genutzt wird nur der Parser mit `Fragmentizer`. Die Antworten schreibt die Bridge selbst.
+- Zusätzliche Features: `ext_id`, `ext_namespace`.
+- Risiko unverändert: Alpha-Version, fest gepinnt. Neu: zieht `chrono` 0.4.45 nach, das OSV als nicht mehr gepflegt führt (RUSTSEC-2026-0543).
+- `imap-next` weiter ungenutzt und ungeprüft.
+
+### Grenzen dieser Prüfung
+- Kein echtes Mail-Programm. imaplib, mbsync und curl sind strenge, aber andere Clients.
+- Alles über HTTP auf Loopback, kein TLS zum Server.
+- Kleine Postfächer (unter 20 Mails). Keine Last, keine Laufzeit über Minuten, kein Abbruch der Verbindung zum Server.
+- Kein Neustart der Bridge im End-zu-End-Test (die Ablage im Arbeitsspeicher verliert die Anmeldung). Dauerhafte UIDs über einen Neustart: nur Unit-Test.
+- `abmelden`, `passwort-neu`, `anmelden` mit Browser: nicht End-zu-End geprüft.
+
 ## Abweichungen von `docs/recherche/stalwart-pruefaufbau.md`
 - Gemessen in M2b: Admin kann OAuth-Anmeldungen eines Kontos per `x:OAuthGrant/query`, `x:OAuthGrant/get` (Feld `clientName`) und `x:OAuthGrant/set` (`destroy`) auflisten und löschen. Ein Filter auf `clientName` wird mit `unsupportedFilter` abgelehnt.
 - Gemessen in M2b: `Email/get` lehnt die Eigenschaft `header:Date:asText` mit `invalidArguments` ab. `header:Date:asRaw` geht.

@@ -11,7 +11,7 @@
 - SMTP lokal mit AUTH PLAIN und AUTH LOGIN. Senden per JMAP, Kopie in „Gesendet“ ohne Doppel.
 - Tokens im Schlüsselbund des Systems (Crate `keyring`). Nur eine Instanz je Benutzer. Gerätesperre löscht lokal.
 - Geprüft:
-  - 59 Unit-Tests (16 Kern, 43 Bridge), Clippy ohne Warnung für Linux und für das Ziel Windows.
+  - 60 Unit-Tests (16 Kern, 44 Bridge), Clippy ohne Warnung für Linux und für das Ziel Windows.
   - End-zu-End gegen Stalwart v1.2.3: 5 Tests `test_bridge`, 9 Tests `test_bridge_imap` (imaplib, smtplib), 2 Tests `test_bridge_programme` (mbsync, curl). Alle 16 grün.
   - CI auf macOS und Windows: Bauen, Unit-Tests, Clippy, Schlüsselbund (`selbsttest`), Autostart anlegen und entfernen. macOS zusätzlich für Intel gebaut.
   - Messwerte und Läufe: `docs/pruefergebnisse.md`. Prüfliste: `docs/sicherheit-bridge.md`.

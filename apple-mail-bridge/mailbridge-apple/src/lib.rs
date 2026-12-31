@@ -370,7 +370,7 @@ fn abmelden(o: &Optionen) -> Ergebnis<()> {
     let ablage = ablage_waehlen(&o.ablage)?;
     // Am Server widerrufen, soweit möglich. Lokal wird in jedem Fall gelöscht.
     let widerruf = (|| -> Ergebnis<()> {
-        let server = o.server.clone().or_else(|| e.server.clone()).ok_or_else(|| Fehler::Sonst("Server unbekannt".into()))?;
+        let server = server_der_anmeldung(o.server.as_deref(), e.server.as_deref())?;
         let (Some(client_id), Some(refresh)) = (ablage.lesen(ablage::CLIENT_ID)?, ablage.lesen(ablage::REFRESH_TOKEN)?) else {
             return Err(Fehler::NichtAngemeldet);
         };
@@ -450,7 +450,7 @@ fn starten(o: &Optionen) -> Ergebnis<()> {
         }
         anmelden(o, &mut e, &ordner, ablage.as_ref())?;
     }
-    let server = o.server.clone().or_else(|| e.server.clone()).ok_or_else(|| Fehler::Sonst("--server fehlt".into()))?;
+    let server = server_der_anmeldung(o.server.as_deref(), e.server.as_deref())?;
     let lesen = |k: &str| ablage.lesen(k)?.ok_or(Fehler::NichtAngemeldet);
     let (client_id, refresh, konto) = (lesen(ablage::CLIENT_ID)?, lesen(ablage::REFRESH_TOKEN)?, lesen(ablage::KONTO)?);
     let verbindung = Verbindung::neu(Netz::neu(&server, o.erlaube_http)?, &client_id, Geheim::neu(refresh), ablage.clone())?;
@@ -480,6 +480,19 @@ fn starten(o: &Optionen) -> Ergebnis<()> {
     annehmen(imap, dienst, "IMAP", MAX_IMAP_VERBINDUNGEN, b"* BYE zu viele Verbindungen\r\n", imap::verbindung);
     let _ = t.join();
     Ok(())
+}
+
+/// Der Server, an den die gespeicherten Tokens gehen dürfen: der bei `anmelden` gemerkte.
+/// Ein abweichendes `--server` wird abgelehnt, damit das Refresh-Token nie an einen anderen Server geht.
+fn server_der_anmeldung(option: Option<&str>, gemerkt: Option<&str>) -> Ergebnis<String> {
+    match (option, gemerkt) {
+        (Some(o), Some(g)) if !o.eq_ignore_ascii_case(g) => Err(Fehler::Sonst(format!(
+            "Die Anmeldung gehoert zu {g}. Fuer einen anderen Server zuerst: mailbridge abmelden"
+        ))),
+        (_, Some(g)) => Ok(g.to_owned()),
+        (Some(o), None) => Ok(o.to_owned()),
+        (None, None) => Err(Fehler::Sonst("Server unbekannt. Bitte --server angeben".into())),
+    }
 }
 
 /// Nur Loopback. Die Adresse steht fest im Code und ist nicht einstellbar.
@@ -568,6 +581,16 @@ mod tests {
         assert_eq!(ports(&optionen(&a("start")).unwrap(), &e).unwrap(), (18160, 18161));
         assert_eq!(ports(&optionen(&a("start --smtp-port 18170")).unwrap(), &e).unwrap(), (18160, 18170));
         assert!(ports(&optionen(&a("start --smtp-port 18160")).unwrap(), &e).is_err());
+    }
+
+    #[test]
+    fn tokens_gehen_nur_an_den_server_der_anmeldung() {
+        let g = Some("https://mail.example.test");
+        assert_eq!(server_der_anmeldung(None, g).unwrap(), "https://mail.example.test");
+        assert_eq!(server_der_anmeldung(Some("https://MAIL.example.test"), g).unwrap(), "https://mail.example.test");
+        assert!(server_der_anmeldung(Some("https://boese.example.test"), g).is_err());
+        assert_eq!(server_der_anmeldung(Some("https://a.example.test"), None).unwrap(), "https://a.example.test");
+        assert!(server_der_anmeldung(None, None).is_err());
     }
 
     #[test]
