@@ -163,6 +163,13 @@ final class MailModel {
                 let session = StoredSession(serverUrl: config.mailURL.absoluteString, issuerUrl: config.issuerURL.absoluteString,
                                             clientId: setup.clientId, accessToken: tokens.access, refreshToken: tokens.refresh)
                 self.env.store.save(session)
+                // Ohne gespeicherte Anmeldung kann die App nicht arbeiten. Dann lieber ehrlich abbrechen.
+                guard self.env.store.load() != nil else {
+                    self.login.code = nil
+                    self.login.busy = false
+                    self.login.error = "Die Anmeldung ließ sich nicht im Schlüsselbund speichern."
+                    return
+                }
                 self.env.settings.saveLogin(fields)
                 self.login.code = nil
                 self.login.busy = false

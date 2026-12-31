@@ -11,6 +11,8 @@ final class KeychainStore: SecretStore, @unchecked Sendable {
     private let service: String
     private let account = "sitzung"
     private let lock = NSLock()
+    /// Ergebnis des letzten Schreibens (Systemcode). Nur für die Fehlersuche, enthält nichts Geheimes.
+    private(set) var lastWriteStatus: OSStatus = errSecSuccess
 
     init(service: String = "de.openmail.ios.sitzung") {
         self.service = service
@@ -42,12 +44,13 @@ final class KeychainStore: SecretStore, @unchecked Sendable {
             kSecValueData as String: data,
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
         ]
-        let status = SecItemUpdate(query as CFDictionary, update as CFDictionary)
+        var status = SecItemUpdate(query as CFDictionary, update as CFDictionary)
         if status == errSecItemNotFound {
             var add = query
             add.merge(update) { _, new in new }
-            SecItemAdd(add as CFDictionary, nil)
+            status = SecItemAdd(add as CFDictionary, nil)
         }
+        lastWriteStatus = status
     }
 
     func clear() {
@@ -67,7 +70,8 @@ final class KeychainStore: SecretStore, @unchecked Sendable {
         let read = store.load() == probe
         store.clear()
         let gone = store.load() == nil
-        return "Selbsttest Schlüsselbund: gespeichert und gelesen \(read ? "ja" : "NEIN"), gelöscht \(gone ? "ja" : "NEIN")."
+        let status = store.lastWriteStatus
+        return "Selbsttest Schlüsselbund: gespeichert und gelesen \(read ? "ja" : "NEIN"), gelöscht \(gone ? "ja" : "NEIN"). Systemcode beim Schreiben: \(status)."
     }
     #endif
 }
