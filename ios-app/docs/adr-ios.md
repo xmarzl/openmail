@@ -103,6 +103,8 @@ Folgen, ehrlich:
 - Zweck: Bildschirmfotos im CI ohne Netz und ohne Bedienung, und Tests des ganzen Wegs (anmelden, lesen, löschen, senden, sperren) gegen denselben Schein-Server.
 - Der Schalter steht in `#if DEBUG`. Im Release-Build fehlt der Zweig. Der Schein-Server selbst ist im Paket `OpenMailDemo` und wird mitgelinkt, aber nie benutzt.
 - Verworfen: XCUITest für die Bilder. Langsamer und im CI wackeliger. Preis: Es gibt keinen Test, der die Oberfläche wirklich bedient.
+- Das Bilder-Skript prüft nach jedem Bild, ob die App noch läuft. Ein Absturz lässt den CI-Lauf scheitern und zeigt den Absturzbericht.
+- `-demoScreen schluesselbund` prüft den echten Schlüsselbund mit einem eigenen Eintrag und erfundenen Werten. Dafür braucht der Simulator-Bau die Ad-hoc-Signatur.
 
 ## Entscheidung 10: Projektdatei aus XcodeGen
 

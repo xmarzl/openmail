@@ -63,8 +63,9 @@ cd ios-app/App
 xcodegen generate          # erzeugt OpenMail.xcodeproj und Generated/Info.plist (beide ignoriert)
 open OpenMail.xcodeproj    # oder:
 xcodebuild -project OpenMail.xcodeproj -scheme OpenMail -configuration Debug \
-  -destination "platform=iOS Simulator,id=$(../tools/simulator.sh)" CODE_SIGNING_ALLOWED=NO build
+  -destination "platform=iOS Simulator,id=$(../tools/simulator.sh)" CODE_SIGN_IDENTITY=- build
 ```
+`CODE_SIGN_IDENTITY=-` ist die Ad-hoc-Signatur für den Simulator: ohne Zertifikat, ohne Konto. Ganz ohne Signatur (`CODE_SIGNING_ALLOWED=NO`) baut die App auch, aber der Simulator verweigert dann den Schlüsselbund.
 
 Auf ein echtes iPhone geht es nur mit Signatur: in Xcode ein Team wählen. Mit kostenloser Apple-ID läuft die App 7 Tage. Alles Weitere: [`docs/verteilung.md`](docs/verteilung.md).
 
@@ -81,7 +82,8 @@ Die Fälle stammen aus den Kotlin-Tests der Android-App.
 
 ### Demo-Modus
 Ein Debug-Build startet mit dem Argument `-demo` gegen einen eingebauten Schein-Server: Testdaten, kein Netz, kein Schlüsselbund.
-`-demoScreen <name>` öffnet direkt eine Ansicht: `anmeldung`, `code`, `menue`, `konten`, `auswahl`, `lesen-html`, `lesen-text`, `lesen-zitat`, `link`, `lesen-anhang`, `schreiben`, `neue`, `einstellungen`, `geloescht`.
+`-demoScreen <name>` öffnet direkt eine Ansicht: `anmeldung`, `code`, `menue`, `konten`, `auswahl`, `lesen-html`, `lesen-text`, `lesen-zitat`, `link`, `lesen-anhang`, `schreiben`, `neu`, `neue`, `einstellungen`, `geloescht`.
+`schluesselbund` ist ein Selbsttest: Er speichert, liest und löscht einen eigenen Eintrag mit erfundenen Werten und zeigt das Ergebnis.
 
 ```
 xcrun simctl launch booted de.openmail.ios -demo -demoScreen lesen-html
@@ -98,13 +100,14 @@ Der CI-Lauf (`.github/workflows/ios.yml`) macht das bei jedem Push und legt die 
 ## Stand der Prüfung
 | Was | Stand |
 |---|---|
-| Tests des Kerns | Geprüft: Linux (Swift 6.0) und CI auf macOS |
-| App baut für den Simulator (Debug und Release) | Geprüft im CI |
-| Ansichten im Simulator, Demo-Modus | Geprüft: Bildschirmfotos aus dem CI angesehen |
+| Tests des Kerns (155) | Geprüft: Linux (Swift 6.0) und CI auf macOS 26 (Swift 6.3) |
+| App baut für den Simulator (Debug und Release) | Geprüft im CI (Xcode 26.6, iPhone 17, iOS 26.5) |
+| Ansichten im Simulator, Demo-Modus | Geprüft: 20 Bildschirmfotos aus dem CI angesehen (hell, drei dunkel). Kein Absturz |
 | Bedienung mit dem Finger (Wischen, langes Drücken, Blätter) | Ungeprüft |
 | Echtes iPhone | Ungeprüft (Gerät) |
 | Anmeldung und Mail gegen Stalwart über HTTPS | Ungeprüft |
-| Schlüsselbund | Ungeprüft (Gerät). Der Demo-Modus nutzt ihn nicht |
+| Schlüsselbund | Im Simulator: Selbsttest bestanden (speichern, lesen, löschen). Ungeprüft (Gerät). Die Anmeldung selbst lief nie darüber |
+| Ältere Systeme (iOS 17, 18) | Ungeprüft. Der CI-Lauf nutzt nur den neuesten Simulator |
 | Hintergrundabfrage und Benachrichtigung | Ungeprüft (Gerät). Nie gelaufen |
 | HTML-Ansicht lädt nichts aus dem Netz | Im Code vierfach gesperrt, aber nicht mit einem Zähl-Server gemessen |
 | Signatur, TestFlight | Nicht vorhanden |

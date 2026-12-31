@@ -15,7 +15,7 @@ Womit geprüft wurde:
 | 3 | Adressen aus Serverantworten werden geprüft | Geprüft (Test) | `adopt()` für Discovery, JMAP-Sitzung, Download-Adresse und die Anmeldeseite. Tests: Klartext, Zugangsdaten und Unlesbares abgelehnt. Fremder `issuer` abgelehnt. |
 | 4 | Weiterleitungen | Geprüft (Code) | `URLSessionTransport` folgt nur zum selben Ursprung. Das Bearer-Token geht nie an einen anderen Host. Ohne Test (braucht einen echten HTTP-Server). |
 | 5 | Kein Postfach-Passwort in der App | Geprüft (Code, Simulator) | Kein Passwortfeld. Anmeldung nur über Code und Browser. Bilder 01 und 02. |
-| 6 | Tokens nur im Schlüsselbund | Geprüft (Code), Ungeprüft (Gerät) | `KeychainStore`: `AfterFirstUnlockThisDeviceOnly`, nicht synchronisiert. UserDefaults enthalten nur Schalter, Anmeldefelder und Mail-IDs. Der Schlüsselbund ist auf keinem Gerät und in keinem Simulator gelaufen: Der Demo-Modus nutzt den Arbeitsspeicher. |
+| 6 | Tokens nur im Schlüsselbund | Geprüft (Code, Simulator), Ungeprüft (Gerät) | `KeychainStore`: `AfterFirstUnlockThisDeviceOnly`, nicht synchronisiert. UserDefaults enthalten nur Schalter, Anmeldefelder und Mail-IDs. Simulator (CI, 31.12.): Der Debug-Selbsttest speichert, liest und löscht einen eigenen Eintrag mit erfundenen Werten, Systemcode 0 (Bild 17). Im ganz unsignierten Bau schlug das Schreiben fehl. Darum baut der CI-Lauf den Simulator-Bau mit Ad-hoc-Signatur. Scheitert das Speichern bei der Anmeldung, bricht die App mit Meldung ab. Ungeprüft: echtes Gerät, Verhalten nach Neustart und bei gesperrtem Gerät. Die Anmeldung selbst lief nie über den Schlüsselbund (der Demo-Modus nutzt den Arbeitsspeicher). |
 | 7 | Abmelden und Sperre löschen die Tokens | Geprüft (Test, Code), Ungeprüft (Gerät) | Test: abgelehntes Refresh-Token leert die Ablage und meldet die Sperre. Test gegen den Schein-Server: gesperrt führt zu `SessionRevokedError`, Ablage leer. `endSession` leert Ablage, Anhänge, gemerkte IDs und Meldungen. Ungeprüft: gegen Stalwart, und mit dem echten Schlüsselbund. |
 | 8 | Refresh-Token-Rotation | Geprüft (Test) | Erneuern unter prozessweiter Sperre. Tests: 2 und 20 gleichzeitige Aufrufe und zwei Instanzen senden das Refresh-Token einmal. Neues Refresh-Token wird sofort gesichert. Serverfehler (5xx) löscht nichts. |
 | 9 | Tokens nicht in Texten | Geprüft (Test) | `Tokens`, `DeviceCode`, `StoredSession`: Beschreibung, Debug-Text und `dump` maskiert. |
@@ -37,6 +37,7 @@ Womit geprüft wurde:
 
 ## Offene Punkte
 - Erster Start auf einem echten iPhone: Punkte 1, 6, 7, 13, 15 bis 19 nachholen.
+- Abstürze: Ein Absturz im Demo-Sprung „schreiben“ fiel erst im Simulator auf (gleichzeitiges Lesen und Schreiben eines Werts, behoben). Solche Fehler findet kein Unit-Test des Kerns. Das Bilder-Skript meldet jetzt eine abgestürzte Ansicht als Fehler.
 - Anmeldung gegen den eigenen Stalwart-Server über HTTPS. Gegen Stalwart ist der Swift-Kern nie gelaufen, nur gegen den Schein-Server.
 - Zähl-Server-Versuch für die HTML-Ansicht (Punkt 11): Mail mit Bild, Stylesheet, iframe und Skript auf einen eigenen Zähler, Treffer müssen 0 sein.
 - Schlüsselbund nach Neuinstallation: alte Anmeldung beim ersten Start löschen (ADR Entscheidung 5).
