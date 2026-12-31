@@ -1,7 +1,8 @@
-//! JMAP-Client (RFC 8620, RFC 8621) mit Bearer-Token. Erneuert das Access-Token bei HTTP 401 genau einmal.
+//! JMAP-Client (RFC 8620, RFC 8621) mit Bearer-Token: Ordner, Mails lesen, markieren, verschieben, ablegen, senden.
+//! Erneuert das Access-Token bei HTTP 401 genau einmal.
 //! Lehnt der Server auch das Refresh-Token ab, gilt das Gerät als gesperrt; jeder weitere Aufruf scheitert sofort.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use serde::Deserialize;
@@ -67,6 +68,60 @@ pub struct Mail {
     pub datum: Option<String>,
 }
 
+/// Ein Ordner des Kontos (JMAP Mailbox).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Ordner {
+    pub id: String,
+    pub name: String,
+    pub parent_id: Option<String>,
+    pub role: Option<String>,
+    #[serde(default)]
+    pub sort_order: u32,
+    #[serde(default)]
+    pub total_emails: u64,
+    #[serde(default)]
+    pub unread_emails: u64,
+}
+
+/// Wenige Felder je Mail, für die Übersicht eines ganzen Ordners.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Leicht {
+    pub id: String,
+    pub blob_id: String,
+    pub size: u64,
+    #[serde(default)]
+    pub keywords: HashMap<String, bool>,
+    pub received_at: Option<String>,
+    pub sent_at: Option<String>,
+}
+
+/// Eine Mail, die per Email/import aus einem Blob entstehen soll.
+#[derive(Debug, Clone)]
+pub struct Neu {
+    pub blob: String,
+    pub keywords: Vec<String>,
+    /// Empfangsdatum (UTC, RFC 3339). Ohne Angabe setzt der Server die aktuelle Zeit.
+    pub empfangen: Option<String>,
+}
+
+const LEICHT_FELDER: &[&str] = &["id", "blobId", "size", "keywords", "receivedAt", "sentAt"];
+
+/// Ergebnis von `Verbindung::geaendert`.
+#[derive(Debug, Clone)]
+pub struct Aenderungen {
+    pub stand: String,
+    /// IDs der angelegten, geänderten und gelöschten Mails.
+    pub ids: HashSet<String>,
+    /// Der Server konnte die Änderungen nicht einzeln nennen: alles neu lesen.
+    pub alles: bool,
+}
+
+const STUECK_GET: usize = 250;
+const STUECK_SET: usize = 250;
+const MAX_MAILS_JE_ORDNER: usize = 500_000;
+
 const MAIL_FELDER: &[&str] = &[
     "id",
     "blobId",
@@ -126,7 +181,13 @@ impl Verbindung {
             Err(Fehler::Gesperrt) => {
                 z.gesperrt = true;
                 z.access = None;
+                z.refresh = Geheim::neu("");
                 eprintln!("JMAP: Server lehnt die Anmeldung dieses Geraets ab (gesperrt oder abgemeldet)");
+                // Gerät gesperrt: alles Lokale zur Anmeldung löschen (Tokens, Client-ID, Konto, lokales Passwort).
+                match ablage::alles_loeschen(self.ablage.as_ref()) {
+                    Ok(()) => eprintln!("JMAP: lokale Anmeldedaten geloescht"),
+                    Err(e) => eprintln!("Warnung: lokale Anmeldedaten nicht vollstaendig geloescht: {e}"),
+                }
                 Err(Fehler::Gesperrt)
             }
             Err(e) => Err(e),
@@ -221,28 +282,263 @@ impl Verbindung {
             .collect()
     }
 
-    /// Alle Mails des Posteingangs, älteste zuerst.
-    pub fn posteingang(&self) -> Ergebnis<Vec<Mail>> {
+    /// Die Anmeldung wurde vom Server abgelehnt. Die lokalen Anmeldedaten sind dann schon gelöscht.
+    pub fn gesperrt(&self) -> bool {
+        self.zustand().gesperrt
+    }
+
+    fn mail(&self, aufrufe: Value) -> Ergebnis<Vec<Value>> {
+        self.aufruf(&[CORE, MAIL], aufrufe)
+    }
+
+    /// Alle Ordner des Kontos und der Stand (`state`) der Mails zum Zeitpunkt der Abfrage.
+    pub fn ordner(&self) -> Ergebnis<(Vec<Ordner>, String)> {
         let kid = self.sitzung()?.konto_id;
-        // Die Postfach-ID kommt in einem eigenen Request: ein Rückverweis im Filter ist in JMAP nicht vorgesehen.
-        let r =self.aufruf(&[CORE, MAIL], json!([["Mailbox/query", {"accountId": kid, "filter": {"role": "inbox"}}, "m"]]))?;
-        let inbox = r[0]
-            .pointer("/ids/0")
+        let r = self.mail(json!([
+            ["Mailbox/get", {"accountId": kid, "ids": null,
+                "properties": ["id", "name", "parentId", "role", "sortOrder", "totalEmails", "unreadEmails"]}, "m"],
+            ["Email/get", {"accountId": kid, "ids": [], "properties": ["id"]}, "s"],
+        ]))?;
+        let liste = serde_json::from_value(r[0].get("list").cloned().unwrap_or(Value::Null))
+            .map_err(|_| Fehler::Sonst("Mailbox/get: Antwort unlesbar".into()))?;
+        Ok((liste, stand(&r[1])?))
+    }
+
+    /// IDs aller Mails eines Ordners, älteste zuerst. `zusatz` ist eine weitere JMAP-Filterbedingung (Suche).
+    pub fn mail_ids(&self, ordner: &str, zusatz: Option<Value>) -> Ergebnis<Vec<String>> {
+        let kid = self.sitzung()?.konto_id;
+        let filter = match zusatz {
+            Some(z) => json!({"operator": "AND", "conditions": [{"inMailbox": ordner}, z]}),
+            None => json!({"inMailbox": ordner}),
+        };
+        let mut ids: Vec<String> = Vec::new();
+        loop {
+            let r = self.mail(json!([["Email/query", {"accountId": kid, "filter": filter,
+                "sort": [{"property": "receivedAt", "isAscending": true}],
+                "position": ids.len(), "calculateTotal": true}, "q"]]))?;
+            let seite: Vec<String> = serde_json::from_value(r[0].get("ids").cloned().unwrap_or(Value::Null))
+                .map_err(|_| Fehler::Sonst("Email/query: Antwort unlesbar".into()))?;
+            let gesamt = r[0].get("total").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+            let leer = seite.is_empty();
+            ids.extend(seite);
+            if leer || ids.len() >= gesamt {
+                return Ok(ids);
+            }
+            if ids.len() > MAX_MAILS_JE_ORDNER {
+                return Err(Fehler::Sonst("Ordner hat zu viele Mails fuer die Bridge".into()));
+            }
+        }
+    }
+
+    fn holen<T: serde::de::DeserializeOwned>(&self, ids: &[String], felder: &[String]) -> Ergebnis<Vec<T>> {
+        let kid = self.sitzung()?.konto_id;
+        let mut aus = Vec::with_capacity(ids.len());
+        for teil in ids.chunks(STUECK_GET) {
+            let r = self.mail(json!([["Email/get", {"accountId": kid, "ids": teil, "properties": felder}, "g"]]))?;
+            let liste: Vec<T> = serde_json::from_value(r[0].get("list").cloned().unwrap_or(Value::Null))
+                .map_err(|_| Fehler::Sonst("Email/get: Antwort unlesbar".into()))?;
+            aus.extend(liste);
+        }
+        Ok(aus)
+    }
+
+    /// Wenige Felder je Mail (Markierungen, Größe, Datum). Für ganze Ordner gedacht. Fehlende IDs fehlen im Ergebnis.
+    pub fn leicht(&self, ids: &[String]) -> Ergebnis<Vec<Leicht>> {
+        let felder: Vec<String> = LEICHT_FELDER.iter().map(|f| (*f).to_owned()).collect();
+        self.holen(ids, &felder)
+    }
+
+    /// Kopfdaten für ENVELOPE. Fehlende IDs fehlen im Ergebnis.
+    pub fn mails(&self, ids: &[String]) -> Ergebnis<Vec<Mail>> {
+        let felder: Vec<String> = MAIL_FELDER.iter().map(|f| (*f).to_owned()).collect();
+        self.holen(ids, &felder)
+    }
+
+    /// Einzelne Kopfzeilen im Rohformat, ohne die ganze Mail zu laden. Je Mail: Liste (Index in `namen`, Rohwert).
+    /// `namen` darf nur Zeichen eines Kopfzeilen-Namens enthalten (prüft der Aufrufer).
+    pub fn kopfzeilen(&self, ids: &[String], namen: &[String]) -> Ergebnis<HashMap<String, Vec<(usize, String)>>> {
+        let mut felder = vec!["id".to_owned()];
+        felder.extend(namen.iter().map(|n| format!("header:{n}:asRaw:all")));
+        let liste: Vec<Value> = self.holen(ids, &felder)?;
+        let mut aus = HashMap::new();
+        for m in liste {
+            let Some(id) = m.get("id").and_then(|v| v.as_str()) else { continue };
+            let mut zeilen = Vec::new();
+            for (i, f) in felder.iter().skip(1).enumerate() {
+                for w in m.get(f).and_then(|v| v.as_array()).into_iter().flatten() {
+                    if let Some(w) = w.as_str() {
+                        zeilen.push((i, w.to_owned()));
+                    }
+                }
+            }
+            aus.insert(id.to_owned(), zeilen);
+        }
+        Ok(aus)
+    }
+
+    /// Was sich seit `seit` an den Mails des Kontos geändert hat.
+    pub fn geaendert(&self, seit: &str) -> Ergebnis<Aenderungen> {
+        let kid = self.sitzung()?.konto_id;
+        let mut a = Aenderungen { stand: seit.to_owned(), ids: HashSet::new(), alles: false };
+        for _ in 0..20 {
+            let r = match self.mail(json!([["Email/changes", {"accountId": kid, "sinceState": a.stand,
+                "maxChanges": 500}, "c"]]))
+            {
+                Ok(r) => r,
+                Err(Fehler::Abgelehnt(t)) if t.contains("cannotCalculateChanges") => break,
+                Err(e) => return Err(e),
+            };
+            for feld in ["created", "updated", "destroyed"] {
+                for id in r[0].get(feld).and_then(|v| v.as_array()).into_iter().flatten() {
+                    if let Some(id) = id.as_str() {
+                        a.ids.insert(id.to_owned());
+                    }
+                }
+            }
+            a.stand = r[0]
+                .get("newState")
+                .and_then(|v| v.as_str())
+                .ok_or_else(|| Fehler::Sonst("Email/changes: newState fehlt".into()))?
+                .to_owned();
+            if r[0].get("hasMoreChanges").and_then(|v| v.as_bool()) != Some(true) {
+                return Ok(a);
+            }
+        }
+        // Zu viele Änderungen oder der Server kann sie nicht berechnen: alles neu lesen.
+        let r = self.mail(json!([["Email/get", {"accountId": kid, "ids": [], "properties": ["id"]}, "s"]]))?;
+        a.stand = stand(&r[0])?;
+        a.alles = true;
+        Ok(a)
+    }
+
+    /// Email/set update. `aenderungen`: Mail-ID auf JMAP-Patch. Gibt die IDs zurück, die der Server nicht ändern konnte.
+    pub fn aktualisieren(&self, aenderungen: &[(String, Value)]) -> Ergebnis<Vec<String>> {
+        let kid = self.sitzung()?.konto_id;
+        let mut nicht = Vec::new();
+        for teil in aenderungen.chunks(STUECK_SET) {
+            let update: serde_json::Map<String, Value> = teil.iter().cloned().collect();
+            let r = self.mail(json!([["Email/set", {"accountId": kid, "update": update}, "u"]]))?;
+            if let Some(n) = r[0].get("notUpdated").and_then(|v| v.as_object()) {
+                nicht.extend(n.keys().cloned());
+            }
+        }
+        Ok(nicht)
+    }
+
+    /// Löscht Mails endgültig. Gibt die IDs zurück, die der Server nicht löschen konnte.
+    pub fn zerstoeren(&self, ids: &[String]) -> Ergebnis<Vec<String>> {
+        let kid = self.sitzung()?.konto_id;
+        let mut nicht = Vec::new();
+        for teil in ids.chunks(STUECK_SET) {
+            let r = self.mail(json!([["Email/set", {"accountId": kid, "destroy": teil}, "d"]]))?;
+            if let Some(n) = r[0].get("notDestroyed").and_then(|v| v.as_object()) {
+                // Schon weg ist kein Fehler.
+                nicht.extend(n.iter().filter(|(_, v)| v.get("type").and_then(|t| t.as_str()) != Some("notFound")).map(|(k, _)| k.clone()));
+            }
+        }
+        Ok(nicht)
+    }
+
+    /// In welchen Ordnern liegt welche Mail.
+    pub fn ordner_der_mails(&self, ids: &[String]) -> Ergebnis<HashMap<String, Vec<String>>> {
+        let liste: Vec<Value> = self.holen(ids, &["id".to_owned(), "mailboxIds".to_owned()])?;
+        Ok(liste
+            .iter()
+            .filter_map(|m| {
+                let id = m.get("id")?.as_str()?.to_owned();
+                let o = m.get("mailboxIds")?.as_object()?.keys().cloned().collect();
+                Some((id, o))
+            })
+            .collect())
+    }
+
+    /// Lädt Rohdaten hoch und gibt die Blob-ID zurück.
+    pub fn hochladen(&self, roh: &[u8]) -> Ergebnis<String> {
+        let s = self.sitzung()?;
+        let url = s.upload_url.replace("{accountId}", &prozent(&s.konto_id));
+        let a = self.mit_token(|t| {
+            let a = self.netz.post_roh(&url, t, "message/rfc822", roh)?;
+            Ok((a.status, a))
+        })?;
+        if a.status == 413 {
+            return Err(Fehler::Abgelehnt("Upload: Mail zu gross fuer den Server".into()));
+        }
+        if a.status != 200 && a.status != 201 {
+            return Err(Fehler::Sonst(format!("Upload: HTTP {}", a.status)));
+        }
+        a.json()?
+            .get("blobId")
             .and_then(|v| v.as_str())
-            .ok_or_else(|| Fehler::Sonst("Posteingang nicht gefunden".into()))?
-            .to_owned();
-        let r = self.aufruf(
-            &[CORE, MAIL],
-            json!([
-                ["Email/query", {"accountId": kid, "filter": {"inMailbox": inbox},
-                    "sort": [{"property": "receivedAt", "isAscending": true}]}, "q"],
-                ["Email/get", {"accountId": kid,
-                    "#ids": {"resultOf": "q", "name": "Email/query", "path": "/ids"},
-                    "properties": MAIL_FELDER}, "g"],
-            ]),
-        )?;
-        serde_json::from_value(r[1].get("list").cloned().unwrap_or(Value::Null))
-            .map_err(|_| Fehler::Sonst("Email/get: Antwort unlesbar".into()))
+            .map(str::to_owned)
+            .ok_or_else(|| Fehler::Sonst("Upload: blobId fehlt".into()))
+    }
+
+    /// Legt aus einem Blob eine Mail im Ordner an (Email/import). Gibt die Mail-ID zurück.
+    pub fn importieren(&self, blob: &str, ordner: &str, keywords: &[String], empfangen: Option<&str>) -> Ergebnis<String> {
+        let neu = Neu { blob: blob.to_owned(), keywords: keywords.to_vec(), empfangen: empfangen.map(str::to_owned) };
+        self.importieren_viele(ordner, &[neu])?
+            .pop()
+            .flatten()
+            .ok_or_else(|| Fehler::Abgelehnt("Email/import abgelehnt".into()))
+    }
+
+    /// Wie `importieren` für mehrere Mails. Je Eingabe die neue Mail-ID oder `None`, wenn der Server ablehnt.
+    pub fn importieren_viele(&self, ordner: &str, mails: &[Neu]) -> Ergebnis<Vec<Option<String>>> {
+        let kid = self.sitzung()?.konto_id;
+        let mut aus = Vec::with_capacity(mails.len());
+        for teil in mails.chunks(50) {
+            let mut emails = serde_json::Map::new();
+            for (i, m) in teil.iter().enumerate() {
+                let kw: serde_json::Map<String, Value> = m.keywords.iter().map(|k| (k.clone(), Value::Bool(true))).collect();
+                let mut mail = json!({"blobId": m.blob, "mailboxIds": {ordner: true}, "keywords": kw});
+                if let Some(e) = &m.empfangen {
+                    mail["receivedAt"] = Value::String(e.clone());
+                }
+                emails.insert(format!("e{i}"), mail);
+            }
+            let r = self.mail(json!([["Email/import", {"accountId": kid, "emails": emails}, "e"]]))?;
+            for i in 0..teil.len() {
+                let id = r[0].pointer(&format!("/created/e{i}/id")).and_then(|v| v.as_str()).map(str::to_owned);
+                if id.is_none() {
+                    eprintln!("JMAP: Email/import abgelehnt: {}", nicht_erstellt(&r[0], &format!("e{i}")));
+                }
+                aus.push(id);
+            }
+        }
+        Ok(aus)
+    }
+
+    /// Legt einen Ordner an und gibt seine ID zurück.
+    pub fn ordner_anlegen(&self, name: &str, eltern: Option<&str>) -> Ergebnis<String> {
+        let kid = self.sitzung()?.konto_id;
+        let r = self.mail(json!([["Mailbox/set", {"accountId": kid, "create": {"o1": {
+            "name": name, "parentId": eltern, "isSubscribed": true}}}, "o"]]))?;
+        r[0].pointer("/created/o1/id")
+            .and_then(|v| v.as_str())
+            .map(str::to_owned)
+            .ok_or_else(|| Fehler::Abgelehnt(format!("Ordner anlegen abgelehnt: {}", nicht_erstellt(&r[0], "o1"))))
+    }
+
+    /// Benennt einen Ordner um oder hängt ihn um.
+    pub fn ordner_aendern(&self, id: &str, name: &str, eltern: Option<&str>) -> Ergebnis<()> {
+        let kid = self.sitzung()?.konto_id;
+        let r = self.mail(json!([["Mailbox/set", {"accountId": kid, "update": {id: {
+            "name": name, "parentId": eltern}}}, "o"]]))?;
+        match r[0].pointer(&format!("/notUpdated/{}/type", zeiger(id))).and_then(|v| v.as_str()) {
+            Some(t) => Err(Fehler::Abgelehnt(format!("Ordner aendern abgelehnt: {t}"))),
+            None => Ok(()),
+        }
+    }
+
+    /// Löscht einen Ordner samt seinen Mails (so verlangt es IMAP DELETE).
+    pub fn ordner_loeschen(&self, id: &str) -> Ergebnis<()> {
+        let kid = self.sitzung()?.konto_id;
+        let r = self.mail(json!([["Mailbox/set", {"accountId": kid, "destroy": [id],
+            "onDestroyRemoveEmails": true}, "o"]]))?;
+        match r[0].pointer(&format!("/notDestroyed/{}/type", zeiger(id))).and_then(|v| v.as_str()) {
+            Some(t) => Err(Fehler::Abgelehnt(format!("Ordner loeschen abgelehnt: {t}"))),
+            None => Ok(()),
+        }
     }
 
     /// Die Mail im Rohformat (RFC 5322) über die Download-Adresse der Sitzung.
@@ -258,34 +554,19 @@ impl Verbindung {
             let a = self.netz.get(&url, Some(t), GRENZE_MAIL)?;
             Ok((a.status, a))
         })?;
-        if a.status != 200 {
-            return Err(Fehler::Sonst(format!("Download: HTTP {}", a.status)));
+        match a.status {
+            200 => Ok(a.inhalt),
+            404 => Err(Fehler::Abgelehnt("Download: Mail nicht mehr vorhanden".into())),
+            s => Err(Fehler::Sonst(format!("Download: HTTP {s}"))),
         }
-        Ok(a.inhalt)
     }
 
     /// Sendet eine fertige Mail (RFC 5322) mit Umschlag. Ablage im Ordner "Gesendet".
     /// Der Absender muss zu einer Identität des Kontos passen.
-    pub fn senden(&self, von: &str, an: &[String], roh: &[u8]) -> Ergebnis<()> {
-        let s = self.sitzung()?;
-        let url = s.upload_url.replace("{accountId}", &prozent(&s.konto_id));
-        let a = self.mit_token(|t| {
-            let a = self.netz.post_roh(&url, t, "message/rfc822", roh)?;
-            Ok((a.status, a))
-        })?;
-        if a.status == 413 {
-            return Err(Fehler::Abgelehnt("Upload: Mail zu gross fuer den Server".into()));
-        }
-        if a.status != 200 && a.status != 201 {
-            return Err(Fehler::Sonst(format!("Upload: HTTP {}", a.status)));
-        }
-        let blob = a
-            .json()?
-            .get("blobId")
-            .and_then(|v| v.as_str())
-            .map(str::to_owned)
-            .ok_or_else(|| Fehler::Sonst("Upload: blobId fehlt".into()))?;
-        let kid = s.konto_id;
+    /// Liegt in "Gesendet" schon eine Mail mit derselben Message-ID (das Mail-Programm hat sie vorher per IMAP
+    /// abgelegt), wird diese gesendet und nichts doppelt abgelegt.
+    pub fn senden(&self, von: &str, an: &[String], roh: &[u8], message_id: Option<&str>) -> Ergebnis<()> {
+        let kid = self.sitzung()?.konto_id;
         let r = self.aufruf(
             &[CORE, MAIL, SUBMISSION],
             json!([
@@ -310,16 +591,17 @@ impl Verbindung {
             .and_then(|v| v.as_str())
             .ok_or_else(|| Fehler::Sonst("Ordner Gesendet nicht gefunden".into()))?
             .to_owned();
-        let r = self.aufruf(
-            &[CORE, MAIL],
-            json!([["Email/import", {"accountId": kid, "emails": {"e1": {
-                "blobId": blob, "mailboxIds": {gesendet: true}, "keywords": {"$seen": true}}}}, "e"]]),
-        )?;
-        let mail_id = r[0]
-            .pointer("/created/e1/id")
-            .and_then(|v| v.as_str())
-            .ok_or_else(|| Fehler::Abgelehnt(format!("Email/import abgelehnt: {}", nicht_erstellt(&r[0], "e1"))))?
-            .to_owned();
+        let vorhanden = match message_id {
+            Some(m) => self.mit_message_id(&gesendet, m)?,
+            None => None,
+        };
+        let mail_id = match vorhanden {
+            Some(id) => id,
+            None => {
+                let blob = self.hochladen(roh)?;
+                self.importieren(&blob, &gesendet, &["$seen".to_owned()], None)?
+            }
+        };
         let empfaenger: Vec<Value> = an.iter().map(|e| json!({"email": e})).collect();
         let r = self.aufruf(
             &[CORE, MAIL, SUBMISSION],
@@ -335,6 +617,33 @@ impl Verbindung {
         }
         Ok(())
     }
+
+    /// Eine Mail im Ordner mit genau dieser Message-ID (ohne spitze Klammern), falls vorhanden.
+    pub fn mit_message_id(&self, ordner: &str, message_id: &str) -> Ergebnis<Option<String>> {
+        let ids = self.mail_ids(ordner, Some(json!({"header": ["Message-ID", message_id]})))?;
+        if ids.is_empty() {
+            return Ok(None);
+        }
+        // Der Filter sucht nach Teiltext. Deshalb die Treffer genau vergleichen.
+        let liste: Vec<Value> = self.holen(&ids, &["id".to_owned(), "messageId".to_owned()])?;
+        Ok(liste.iter().find_map(|m| {
+            let passt = m.get("messageId")?.as_array()?.iter().any(|i| i.as_str() == Some(message_id));
+            if passt { m.get("id")?.as_str().map(str::to_owned) } else { None }
+        }))
+    }
+}
+
+fn stand(antwort: &Value) -> Ergebnis<String> {
+    antwort
+        .get("state")
+        .and_then(|v| v.as_str())
+        .map(str::to_owned)
+        .ok_or_else(|| Fehler::Sonst("JMAP: state fehlt".into()))
+}
+
+/// Maskiert eine ID für einen JSON-Zeiger (RFC 6901).
+fn zeiger(id: &str) -> String {
+    id.replace('~', "~0").replace('/', "~1")
 }
 
 /// Fehlertyp aus `notCreated` einer /set- oder /import-Antwort.
@@ -367,6 +676,21 @@ mod tests {
     fn prozent_kodiert_schraegstrich() {
         assert_eq!(prozent("message/rfc822"), "message%2Frfc822");
         assert_eq!(prozent("Ab-1_2.x~"), "Ab-1_2.x~");
+    }
+
+    #[test]
+    fn zeiger_maskiert() {
+        assert_eq!(zeiger("a/b~c"), "a~1b~0c");
+    }
+
+    #[test]
+    fn ordner_und_leicht_aus_json() {
+        let o: Ordner = serde_json::from_value(json!({"id": "a", "name": "Inbox", "parentId": null, "role": "inbox",
+            "totalEmails": 3, "unreadEmails": 1})).unwrap();
+        assert_eq!((o.role.as_deref(), o.total_emails, o.unread_emails), (Some("inbox"), 3, 1));
+        let l: Leicht = serde_json::from_value(json!({"id": "m", "blobId": "b", "size": 7,
+            "receivedAt": "2026-12-08T12:00:00Z", "sentAt": null})).unwrap();
+        assert!(l.keywords.is_empty() && l.sent_at.is_none());
     }
 
     #[test]

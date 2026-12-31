@@ -16,6 +16,8 @@ pub struct Endpunkte {
     pub registrierung: String,
     pub geraet: String,
     pub token: String,
+    /// Widerruf nach RFC 7009, falls die Discovery ihn nennt.
+    pub widerruf: Option<String>,
 }
 
 pub struct Geraetecode {
@@ -52,6 +54,7 @@ pub fn endpunkte(netz: &Netz) -> Ergebnis<Endpunkte> {
         registrierung: feld("registration_endpoint")?,
         geraet: feld("device_authorization_endpoint")?,
         token: feld("token_endpoint")?,
+        widerruf: text(&j, "revocation_endpoint").filter(|u| netz.pruefen(u).is_ok()),
     })
 }
 
@@ -139,6 +142,17 @@ pub fn erneuern(netz: &Netz, e: &Endpunkte, client_id: &str, refresh: &Geheim) -
         200 => tokens(&a.json()?),
         400 | 401 => Err(Fehler::Gesperrt),
         s => Err(Fehler::Sonst(format!("Token-Erneuerung: HTTP {s}"))),
+    }
+}
+
+/// Widerruft das Refresh-Token am Server (RFC 7009). Stalwart löscht damit die ganze Anmeldung des Geräts.
+/// Nennt die Discovery keinen Endpunkt, gilt der von Stalwart dokumentierte Pfad `/auth/revoke`.
+pub fn widerrufen(netz: &Netz, e: &Endpunkte, client_id: &str, refresh: &Geheim) -> Ergebnis<()> {
+    let url = e.widerruf.clone().unwrap_or_else(|| format!("{}/auth/revoke", netz.basis()));
+    let a = netz.post_form(&url, &[("token", refresh.offen()), ("client_id", client_id)])?;
+    match a.status {
+        200 | 204 => Ok(()),
+        s => Err(Fehler::Sonst(format!("Widerruf: HTTP {s}"))),
     }
 }
 

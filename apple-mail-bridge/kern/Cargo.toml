@@ -15,5 +15,10 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 base64 = "0.23"
 
+# Schlüsselbund des Systems. Nur für macOS und Windows eingebunden: ohne Ziel-Feature fiele keyring
+# still auf einen Speicher im Arbeitsspeicher zurück.
 [target.'cfg(target_os = "macos")'.dependencies]
-security-framework = "3.7"
+keyring = { version = "3.6.3", default-features = false, features = ["apple-native"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+keyring = { version = "3.6.3", default-features = false, features = ["windows-native"] }

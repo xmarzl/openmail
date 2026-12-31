@@ -1,4 +1,4 @@
-//! Lokaler SMTP-Dienst zum Einreichen (RFC 5321, Teilmenge): EHLO/HELO, AUTH PLAIN, MAIL, RCPT, DATA, RSET, NOOP, QUIT.
+//! Lokaler SMTP-Dienst zum Einreichen (RFC 5321, Teilmenge): EHLO/HELO, AUTH PLAIN, AUTH LOGIN, MAIL, RCPT, DATA, RSET, NOOP, QUIT.
 //! Die Mail geht per JMAP (Upload, Email/import, EmailSubmission/set) an den Server.
 
 use std::io::{self, BufRead, BufReader, Read, Write};
@@ -9,7 +9,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use kern::Fehler;
 
-use crate::Dienst;
+use crate::{Dienst, melde, mime};
 
 const MAX_ZEILE: u64 = 1000;
 const MAX_MAIL: usize = 25 * 1024 * 1024;
@@ -33,7 +33,7 @@ pub fn verbindung(s: TcpStream, d: &Dienst) -> io::Result<()> {
         };
         let (befehl, rest) = zeile.split_once(' ').unwrap_or((zeile.as_str(), ""));
         let antwort: String = match befehl.to_ascii_uppercase().as_str() {
-            "EHLO" => format!("250-127.0.0.1\r\n250-AUTH PLAIN\r\n250-8BITMIME\r\n250 SIZE {MAX_MAIL}"),
+            "EHLO" => format!("250-127.0.0.1\r\n250-AUTH PLAIN LOGIN\r\n250-8BITMIME\r\n250 SIZE {MAX_MAIL}"),
             "HELO" => "250 127.0.0.1".into(),
             "NOOP" => "250 2.0.0 OK".into(),
             "QUIT" => {
@@ -48,26 +48,54 @@ pub fn verbindung(s: TcpStream, d: &Dienst) -> io::Result<()> {
             "AUTH" if angemeldet => "503 5.5.1 bereits angemeldet".into(),
             "AUTH" => {
                 let mut teile = rest.split_whitespace();
-                if !teile.next().is_some_and(|m| m.eq_ignore_ascii_case("PLAIN")) {
-                    "504 5.5.4 nur AUTH PLAIN".into()
-                } else {
-                    let antwort = match teile.next() {
-                        Some(a) => a.to_owned(),
-                        None => {
-                            w.write_all(b"334 \r\n")?;
+                let verfahren = teile.next().unwrap_or("").to_ascii_uppercase();
+                // `None`: abgebrochen. Sonst: Anmeldung richtig oder falsch.
+                let ergebnis: Option<bool> = match verfahren.as_str() {
+                    "PLAIN" => {
+                        let antwort = match teile.next() {
+                            Some(a) => a.to_owned(),
+                            None => {
+                                w.write_all(b"334 \r\n")?;
+                                let Some(z) = naechste_zeile(&mut r, &mut w)? else { return Ok(()) };
+                                String::from_utf8_lossy(&z).into_owned()
+                            }
+                        };
+                        if antwort == "*" { None } else { Some(plain_pruefen(d, &antwort)) }
+                    }
+                    "LOGIN" => {
+                        // AUTH LOGIN (Outlook): Benutzer und Passwort einzeln, je base64.
+                        let benutzer = match teile.next() {
+                            Some(a) => a.to_owned(),
+                            None => {
+                                w.write_all(b"334 VXNlcm5hbWU6\r\n")?;
+                                let Some(z) = naechste_zeile(&mut r, &mut w)? else { return Ok(()) };
+                                String::from_utf8_lossy(&z).into_owned()
+                            }
+                        };
+                        if benutzer == "*" {
+                            None
+                        } else {
+                            w.write_all(b"334 UGFzc3dvcmQ6\r\n")?;
                             let Some(z) = naechste_zeile(&mut r, &mut w)? else { return Ok(()) };
-                            String::from_utf8_lossy(&z).into_owned()
+                            let passwort = String::from_utf8_lossy(&z).into_owned();
+                            if passwort == "*" { None } else { Some(login_pruefen(d, &benutzer, &passwort)) }
                         }
-                    };
-                    if antwort == "*" {
-                        "501 5.0.0 abgebrochen".into()
-                    } else if plain_pruefen(d, &antwort) {
+                    }
+                    _ => {
+                        w.write_all(b"504 5.5.4 nur AUTH PLAIN oder AUTH LOGIN\r\n")?;
+                        continue;
+                    }
+                };
+                match ergebnis {
+                    None => "501 5.0.0 abgebrochen".into(),
+                    Some(true) => {
                         angemeldet = true;
                         "235 2.7.0 Anmeldung erfolgreich".into()
-                    } else {
+                    }
+                    Some(false) => {
                         fehlversuche += 1;
-                        eprintln!("SMTP: lokale Anmeldung abgelehnt");
-                        std::thread::sleep(Duration::from_secs(1));
+                        melde!("SMTP: lokale Anmeldung abgelehnt");
+                        std::thread::sleep(d.bremse.fehlversuch());
                         if fehlversuche >= MAX_FEHLVERSUCHE {
                             w.write_all(b"421 4.7.0 zu viele Fehlversuche\r\n")?;
                             return Ok(());
@@ -102,10 +130,13 @@ pub fn verbindung(s: TcpStream, d: &Dienst) -> io::Result<()> {
                 let empfaenger = std::mem::take(&mut an);
                 match mail {
                     None => "552 5.3.4 Mail zu gross".into(),
-                    Some(mail) => match d.konto.senden(&absender, &empfaenger, &mail) {
+                    Some(mail) => match d.konto.senden(&absender, &empfaenger, &mail, mime::message_id(&mail).as_deref()) {
                         Ok(()) => "250 2.0.0 an den Server uebergeben".into(),
                         Err(e) => {
-                            eprintln!("SMTP: Senden fehlgeschlagen: {e}");
+                            melde!("SMTP: Senden fehlgeschlagen: {e}");
+                            if e == Fehler::Gesperrt {
+                                d.gesperrt_aufraeumen();
+                            }
                             fehler_antwort(&e)
                         }
                     },
@@ -201,6 +232,14 @@ fn plain_pruefen(d: &Dienst, antwort: &str) -> bool {
     let teile: Vec<&[u8]> = roh.split(|b| *b == 0).collect();
     let [authz, authc, pw] = teile.as_slice() else { return false };
     (authz.is_empty() || authz.eq_ignore_ascii_case(authc)) && d.zugang.pruefen(authc, pw)
+}
+
+/// AUTH LOGIN: Benutzer und Passwort je base64.
+fn login_pruefen(d: &Dienst, benutzer: &str, passwort: &str) -> bool {
+    match (STANDARD.decode(benutzer.trim()), STANDARD.decode(passwort.trim())) {
+        (Ok(b), Ok(p)) => d.zugang.pruefen(&b, &p),
+        _ => d.zugang.pruefen(b"", b""),
+    }
 }
 
 #[cfg(test)]

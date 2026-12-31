@@ -1,19 +1,28 @@
 [package]
 name = "mailbridge-apple"
-description = "Mail-Bridge für macOS: lokaler IMAP- und SMTP-Dienst vor einem JMAP-Server"
+description = "Mail-Bridge fuer macOS und Windows: lokaler IMAP- und SMTP-Dienst vor einem JMAP-Server"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[lib]
+name = "mailbridge"
+path = "src/lib.rs"
+
+# Das Programm für die Kommandozeile.
 [[bin]]
 name = "mailbridge"
 path = "src/main.rs"
 
+# Dieselbe Bridge für den Autostart. Unter Windows ohne Konsolenfenster.
+[[bin]]
+name = "mailbridge-dienst"
+path = "src/dienst.rs"
+
 [dependencies]
 kern.workspace = true
-imap-codec = "=2.0.0-alpha.10"
+imap-codec = { version = "=2.0.0-alpha.10", features = ["ext_id", "ext_namespace"] }
 base64 = "0.23"
-
-[dev-dependencies]
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
