@@ -41,9 +41,10 @@ Sammelt, was über das Projekt bekannt ist. Quellen: `apple-mail-bridge/docs/`.
 - Fester Image-Tag mit Digest: siehe `apple-mail-bridge/pruefaufbau/compose.yml`.
 - Prüfpunkte bestanden: P1 Gerät sperren per OAuth, P2 IMAP/POP3 von außen zu, P3 Lesen und Senden per JMAP, P7 App-Passwort je Gerät.
 - P6 teilweise (TOTP ja, Passkey nicht ohne Browser prüfbar).
-- Ungeprüft: P5 Reife von `imap-codec`/`imap-next` (Bridge), P8 externer OIDC-Login.
+- P5: Die Bridge nutzt `imap-codec` (Alpha, gepinnt), `imap-next` nicht. Ungeprüft: P8 externer OIDC-Login.
 - Grenzen des bisherigen Tests: ein Rechner, HTTP statt HTTPS, Test-Domain `example.test`.
 - Bridge-Kern (Rust): `apple-mail-bridge/kern` (JMAP-Client, OAuth Device Flow) und `apple-mail-bridge/mailbridge-apple`.
+- Bridge-Stand 31.12.2026: 60 Unit-Tests, 16 End-zu-End-Tests gegen Stalwart (imaplib, smtplib, mbsync, curl). CI-Ablauf „Bridge“ baut und prüft auf macOS, Windows und Ubuntu. Mit Apple Mail, Outlook und Thunderbird ungeprüft.
 - Android-Hinweis: Persönliches Play-Konto braucht 12 Tester über 14 Tage (`apple-mail-bridge/docs/recherche/plattformen-verteilung.md`).
 
 ## Arbeitsregeln
@@ -62,9 +63,11 @@ Sammelt, was über das Projekt bekannt ist. Quellen: `apple-mail-bridge/docs/`.
 - HTML-Ansicht ist die Vorgabe beim Lesen, in der Android-App und am Rechner. Text-Ansicht per Umschalter.
 - Automatische Update-Suche in allen Apps, automatisches Installieren je mit eigenem Schalter. Die Regel „Updates nur auf Nachfrage“ gilt nicht mehr.
 - Der Inhaber beschafft die Signaturen für macOS und Windows (`desktop-app/docs/signatur.md`).
+- Die Bridge ist wieder aufgenommen: ein Quelltext für macOS und Windows in `apple-mail-bridge/`. `windows-mail-bridge/` ist nur Verweis.
 
 ## Offene Fragen
 - Desktop: Signatur für macOS und Windows, erster Start auf echten Geräten, gemeinsame Release-Nummern für Android und Desktop.
+- Bridge: lokales TLS (derzeit bewusst keines, Begründung in `apple-mail-bridge/docs/sicherheit-bridge.md`), Probe mit echten Mail-Programmen, Installationspaket und Signatur.
 - E6: Recovery bei verlorenem Passkey.
 - E9: Open-Source-Lizenz.
 - Gemeinsamer Kern: Android nutzt `apple-mail-bridge/kern` per UniFFI oder spricht JMAP nativ in Kotlin. Entscheidung liegt beim Android-Baustein.

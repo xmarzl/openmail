@@ -79,8 +79,8 @@ Die Bridge übersetzt zu JMAP und meldet sich per OAuth am Server an.
 
 | Baustein | Was er tut | Stand |
 |---|---|---|
-| **[apple-mail-bridge](./apple-mail-bridge)** | Bridge für macOS in Rust. Lokaler IMAP/SMTP-Dienst auf JMAP. Enthält Prüfaufbau und alle Projektdokumente. | pausiert |
-| **[windows-mail-bridge](./windows-mail-bridge)** | Bridge für Windows mit gleichem Kern. | geplant |
+| **[apple-mail-bridge](./apple-mail-bridge)** | Bridge für macOS und Windows aus einem Quelltext (Rust). Lokaler IMAP/SMTP-Dienst auf JMAP. Enthält Prüfaufbau und alle Projektdokumente. | Tests und Programme laufen im CI auf macOS und Windows. Mit echten Mail-Programmen (Apple Mail, Outlook, Thunderbird) ungeprüft. Kein Installationspaket, keine Signatur |
+| **[windows-mail-bridge](./windows-mail-bridge)** | Verweis auf `apple-mail-bridge`. | siehe dort |
 
 ### Desktop-Apps
 
@@ -139,6 +139,8 @@ Der Stand der Prüfpunkte steht in [`apple-mail-bridge/docs/pruefergebnisse.md`]
 | [`apple-mail-bridge/docs/entscheidungen.md`](./apple-mail-bridge/docs/entscheidungen.md) | Entscheidungen E1 bis E9 mit Begründung |
 | [`apple-mail-bridge/docs/roadmap.md`](./apple-mail-bridge/docs/roadmap.md) | Meilensteine |
 | [`apple-mail-bridge/docs/bedrohungsmodell.md`](./apple-mail-bridge/docs/bedrohungsmodell.md) | Bedrohungsmodell |
+| [`apple-mail-bridge/docs/mail-programm-einrichten.md`](./apple-mail-bridge/docs/mail-programm-einrichten.md) | Bridge in Apple Mail, Outlook und Thunderbird einrichten |
+| [`apple-mail-bridge/docs/sicherheit-bridge.md`](./apple-mail-bridge/docs/sicherheit-bridge.md) | Sicherheit der Bridge, bewusste Grenzen |
 | [`apple-mail-bridge/docs/adr/`](./apple-mail-bridge/docs/adr) | Architekturentscheidungen |
 | [`apple-mail-bridge/docs/recherche/`](./apple-mail-bridge/docs/recherche) | Recherche zum Stand der Technik |
 
@@ -165,4 +167,4 @@ Es gehören keine echten Zugangsdaten und keine Secrets ins Repo.
 ## Lizenz
 
 Die Lizenz ist offen (Entscheidung E9) und wird vor einer Veröffentlichung geklärt.
-Das Repo ist derzeit privat.
+Das Repo ist öffentlich.
