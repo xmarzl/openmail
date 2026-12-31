@@ -1,0 +1,110 @@
+# Legt ein Release als ENTWURF an und hängt die Pakete an: macOS (.dmg), Windows (.msi), Android (.apk).
+# Start von Hand: Actions, „Release“, „Run workflow“, Version eintragen (zum Beispiel 0.4.0).
+# Der Entwurf wird nie von selbst veröffentlicht. Der Inhaber prüft ihn und drückt „Publish release“.
+# Wichtig: Erst veröffentlichen, wenn die .apk dranhängt. Die Android-App sucht im neuesten Release eine .apk.
+#
+# Android: Die APK muss mit dem Schlüssel des Inhabers signiert sein, sonst nimmt das Handy sie nicht als Update.
+# Mit den Geheimnissen ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+# baut dieser Lauf sie. Ohne sie: am eigenen Rechner `android-app/release.sh <version>` und beide Dateien hochladen.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version ohne v, zum Beispiel 0.4.0"
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  VERSION: ${{ inputs.version }}
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  entwurf:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Version prüfen
+        run: |
+          case "$VERSION" in *[!0-9.]*|"") echo "Version nur Ziffern und Punkte"; exit 1;; esac
+      - name: Entwurf anlegen (falls noch keiner da ist)
+        run: |
+          if ! gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+              --title "OpenMail $VERSION" \
+              --notes "Android: neue Leseansicht (HTML zuerst), Links anklickbar, automatische Updates. Neu: OpenMail für macOS und Windows. Die Desktop-Pakete sind noch nicht signiert, das System warnt beim ersten Start."
+          fi
+
+  desktop:
+    needs: entwurf
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            task: packageDmg
+            ordner: dmg
+            name: macos
+          - os: windows-latest
+            task: packageMsi
+            ordner: msi
+            name: windows
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Tests und Paket
+        run: ./gradlew test ${{ matrix.task }} -Pneutral=true "-PversionName=$VERSION"
+      - name: Umbenennen, Prüfsumme, hochladen
+        run: |
+          cd build/compose/binaries/main/${{ matrix.ordner }}
+          ZIEL="openmail-${{ matrix.name }}-$VERSION.${{ matrix.ordner }}"
+          mv ./*.${{ matrix.ordner }} "$ZIEL"
+          if command -v sha256sum >/dev/null; then sha256sum "$ZIEL" > "$ZIEL.sha256"; else shasum -a 256 "$ZIEL" > "$ZIEL.sha256"; fi
+          gh release upload "v$VERSION" "$ZIEL" "$ZIEL.sha256" --repo "$GITHUB_REPOSITORY" --clobber
+
+  android:
+    needs: entwurf
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+      OPENMAIL_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      OPENMAIL_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      OPENMAIL_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      LC_ALL: C.UTF-8
+    defaults:
+      run:
+        working-directory: android-app
+    steps:
+      - name: Ohne Schlüssel keine APK
+        if: ${{ env.KEYSTORE_B64 == '' }}
+        working-directory: .
+        run: echo "::warning::Kein Android-Signierschlüssel hinterlegt. APK bitte am eigenen Rechner mit android-app/release.sh $VERSION bauen und an den Entwurf hängen."
+      - uses: actions/checkout@v4
+        if: ${{ env.KEYSTORE_B64 != '' }}
+      - uses: actions/setup-java@v4
+        if: ${{ env.KEYSTORE_B64 != '' }}
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Signierte APK bauen und hochladen
+        if: ${{ env.KEYSTORE_B64 != '' }}
+        run: |
+          export OPENMAIL_KEYSTORE="$RUNNER_TEMP/release.jks"
+          echo "$KEYSTORE_B64" | base64 --decode > "$OPENMAIL_KEYSTORE"
+          CODE=$(echo "$VERSION" | awk -F. '{printf "%d", $1*10000 + $2*100 + $3}')
+          ./gradlew assembleRelease testDebugUnitTest "-PversionName=$VERSION" "-PversionCode=$CODE" -PdefaultMailUrl= -PdefaultIssuerUrl= -PdefaultClientId=
+          rm -f "$OPENMAIL_KEYSTORE"
+          ZIEL="openmail-android-$VERSION.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$ZIEL"
+          sha256sum "$ZIEL" > "$ZIEL.sha256"
+          gh release upload "v$VERSION" "$ZIEL" "$ZIEL.sha256" --repo "$GITHUB_REPOSITORY" --clobber
