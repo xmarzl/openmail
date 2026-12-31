@@ -30,6 +30,15 @@ def port_offen(host, port):
         return s.connect_ex((host, port)) == 0
 
 
+def hilfe_antwortet(port):
+    """True, wenn auf 127.0.0.1:port der Test-Stalwart per HTTP antwortet (nicht irgendein fremdes Programm)."""
+    try:
+        status, body = hilfe.http("GET", "http://127.0.0.1:%d/.well-known/oauth-authorization-server" % port, timeout=3)
+        return status == 200 and isinstance(body, dict) and "token_endpoint" in body
+    except (OSError, ConnectionError):
+        return False
+
+
 def lan_ip():
     """Eigene Nicht-Loopback-Adresse (UDP-Verbindung wird nur 'verbunden', es gehen keine Pakete raus)."""
     try:
@@ -345,9 +354,18 @@ class Pruefaufbau(unittest.TestCase):
                     if str(PORT_VERBOTEN) in (b["HostPort"], container_port.split("/")[0]):
                         belegt.append(container_port)
         self.assertEqual(belegt, [])
-        self.assertFalse(re.search(r"(^|[^0-9])%d([^0-9]|$)" % PORT_VERBOTEN,
-                                   subprocess.run(["docker", "ps", "--filter", "label=projekt=mail-bridge",
-                                                   "--format", "{{.Ports}}"], capture_output=True, text=True).stdout))
+        # Spalte Ports von docker ps: Veröffentlichte Ports haben die Form "Host->Container". Neuere Docker-Versionen
+        # zeigen dort auch Ports, die das Image nur nennt (EXPOSE, ohne Pfeil). Die sind vom Host aus nicht erreichbar
+        # und zählen hier nicht. Der verbotene Port darf auf keiner Seite einer Veröffentlichung stehen.
+        spalte = subprocess.run(["docker", "ps", "--filter", "label=projekt=mail-bridge", "--format", "{{.Ports}}"],
+                                capture_output=True, text=True, check=True).stdout
+        veroeffentlicht = [e.strip() for e in re.split(r"[,\n]", spalte) if "->" in e]
+        self.assertTrue(veroeffentlicht, "keine veröffentlichten Ports gefunden: %r" % spalte)
+        for eintrag in veroeffentlicht:
+            self.assertFalse(re.search(r"(^|[^0-9])%d([^0-9]|$)" % PORT_VERBOTEN, eintrag), eintrag)
+        # Zusätzlich vom Host aus: auf dem verbotenen Port antwortet der Test-Server nicht.
+        self.assertFalse(port_offen("127.0.0.1", PORT_VERBOTEN) and hilfe_antwortet(PORT_VERBOTEN),
+                         "Test-Server auf dem verbotenen Port erreichbar")
 
 
 if __name__ == "__main__":
