@@ -273,20 +273,20 @@ private fun resolveFootnotes(text: String, notes: Map<Int, String>): Pair<String
 enum class BodyView { TEXT, HTML, EMPTY }
 
 /**
- * Der Textteil hat Vorrang (kein Rendering fremder Auszeichnung). HTML nur, wenn es keinen brauchbaren Textteil gibt
- * oder der Nutzer die Original-Ansicht wählt ([preferHtml]).
+ * Die HTML-Ansicht hat Vorrang (Vorgabe des Inhabers vom 31.12.2026): Die Mail erscheint so, wie der Absender sie
+ * gestaltet hat. Der Textteil erscheint, wenn es kein HTML gibt oder der Nutzer die Text-Ansicht wählt ([preferText]).
  */
-fun chooseBodyView(text: String?, html: String?, preferHtml: Boolean = false): BodyView {
+fun chooseBodyView(text: String?, html: String?, preferText: Boolean = false): BodyView {
     val hasText = !text.isNullOrBlank()
     val hasHtml = !html.isNullOrBlank()
     return when {
-        hasHtml && (preferHtml || !hasText) -> BodyView.HTML
+        hasHtml && !(preferText && hasText) -> BodyView.HTML
         hasText -> BodyView.TEXT
         else -> BodyView.EMPTY
     }
 }
 
-/** Beide Teile vorhanden: die Oberfläche bietet den Umschalter „Original-Ansicht (HTML)“ an. */
+/** Beide Teile vorhanden: die Oberfläche bietet den Umschalter zwischen „Text-Ansicht“ und „Original-Ansicht (HTML)“ an. */
 fun hasBothBodies(text: String?, html: String?): Boolean = !text.isNullOrBlank() && !html.isNullOrBlank()
 
 /** Abschnitt der Textansicht: eigener Text oder ein zusammenhängendes Zitat. */

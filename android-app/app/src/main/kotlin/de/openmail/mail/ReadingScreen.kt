@@ -134,7 +134,7 @@ fun ReadingScreen(state: UiState, vm: MailViewModel, modifier: Modifier) {
             ) {
                 MailHeader(d, state.username, r.recipientsOpen, vm::toggleRecipients)
                 HorizontalDivider()
-                val view = chooseBodyView(d.text, d.html, r.showHtml)
+                val view = chooseBodyView(d.text, d.html, r.showText)
                 when (view) {
                     BodyView.TEXT -> MailBody(d.text.orEmpty(), r.expandedQuotes, vm::toggleQuote, vm::requestLink)
                     BodyView.HTML -> SafeHtml(d.html.orEmpty(), vm::requestLink)

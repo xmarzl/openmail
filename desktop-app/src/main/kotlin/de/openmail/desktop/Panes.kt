@@ -67,7 +67,12 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import de.openmail.mail.BodySegment
+import de.openmail.mail.BodyView
+import de.openmail.mail.chooseBodyView
+import de.openmail.mail.hasBothBodies
 import de.openmail.mail.TextBlock
 import de.openmail.mail.formatDate
 import de.openmail.mail.isHeadingBlock
@@ -233,14 +238,17 @@ fun ReadingPane(state: UiState, c: MailController) {
                     OutlinedButton(onClick = { c.toggleSeen() }) { Text(if (d.seen) "Ungelesen" else "Gelesen") }
                 }
                 HorizontalDivider()
-                val text = d.text
-                val html = d.html
-                // Kein Browser in der App: HTML wird zu Text. Nichts wird nachgeladen, nichts ausgeführt.
-                val source = remember(d.id, text, html) { text ?: html?.let(::htmlToText) }
-                if (text == null && html != null) {
-                    Text("HTML-Nachricht, als Text dargestellt.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // Vorgabe ist die formatierte Ansicht (HTML). Kein Browser in der App: die App zeichnet die Mail selbst,
+                // nichts wird nachgeladen, nichts ausgeführt.
+                val view = chooseBodyView(d.text, d.html, state.showText)
+                when (view) {
+                    BodyView.HTML -> HtmlBody(d.id, d.html.orEmpty(), c::askLink)
+                    BodyView.TEXT -> MailBody(d.id, d.text.orEmpty(), c::askLink)
+                    BodyView.EMPTY -> Text("(kein Text)")
                 }
-                if (source.isNullOrBlank()) Text("(kein Text)") else MailBody(d.id, source, c::askLink)
+                if (hasBothBodies(d.text, d.html)) {
+                    TextButton(onClick = c::toggleBodyView) { Text(if (view == BodyView.HTML) "Text-Ansicht" else "Original-Ansicht (HTML)") }
+                }
                 if (d.attachments.isNotEmpty()) {
                     HorizontalDivider()
                     Text("Anhänge", style = MaterialTheme.typography.titleSmall)
@@ -289,6 +297,62 @@ private fun MailBody(mailId: String, source: String, onLink: (String) -> Unit) {
         }
     }
 }
+
+/** Formatierte Ansicht einer HTML-Mail (siehe HtmlBlocks.kt). Bilder, Farben und Schriften des Absenders entfallen. */
+@Composable
+private fun HtmlBody(mailId: String, html: String, onLink: (String) -> Unit) {
+    val blocks = remember(mailId, html) { htmlToBlocks(html) }
+    if (blocks.isEmpty()) return Text("(kein Text)")
+    val line = MaterialTheme.colorScheme.outlineVariant
+    val linkColor = MaterialTheme.colorScheme.primary
+    SelectionContainer {
+        Column(Modifier.widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            blocks.forEach { b ->
+                val quoteMod = if (b.quote > 0) {
+                    Modifier.padding(start = (16 * (b.quote - 1)).dp).drawBehind { drawRect(line, size = Size(3.dp.toPx(), size.height)) }.padding(start = 16.dp)
+                } else Modifier
+                val color = if (b.quote > 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+                when (b.kind) {
+                    BlockKind.RULE -> HorizontalDivider(quoteMod)
+                    BlockKind.LIST_ITEM -> Row(quoteMod.padding(start = (20 * (b.indent - 1)).dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(b.bullet ?: "•", color = color, style = MaterialTheme.typography.bodyLarge)
+                        Text(richText(b, linkColor, onLink), color = color, style = MaterialTheme.typography.bodyLarge)
+                    }
+                    BlockKind.HEADING -> Text(
+                        richText(b, linkColor, onLink), quoteMod, color = color,
+                        style = when (b.level) { 1 -> MaterialTheme.typography.headlineSmall; 2 -> MaterialTheme.typography.titleLarge; else -> MaterialTheme.typography.titleMedium },
+                    )
+                    BlockKind.PREFORMATTED -> Text(richText(b, linkColor, onLink), quoteMod, color = color, style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace)
+                    BlockKind.PARAGRAPH -> Text(richText(b, linkColor, onLink), quoteMod, color = color, style = MaterialTheme.typography.bodyLarge)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun richText(block: RichBlock, linkColor: androidx.compose.ui.graphics.Color, onLink: (String) -> Unit): AnnotatedString =
+    remember(block, linkColor) {
+        buildAnnotatedString {
+            append(block.text)
+            block.spans.forEach { s ->
+                if (s.start < 0 || s.end > block.text.length || s.start >= s.end) return@forEach
+                val decorations = listOfNotNull(
+                    TextDecoration.Underline.takeIf { Mark.UNDERLINE in s.marks || s.link != null },
+                    TextDecoration.LineThrough.takeIf { Mark.STRIKE in s.marks },
+                )
+                val style = SpanStyle(
+                    fontWeight = if (Mark.BOLD in s.marks) FontWeight.Bold else null,
+                    fontStyle = if (Mark.ITALIC in s.marks) FontStyle.Italic else null,
+                    fontFamily = if (Mark.CODE in s.marks) FontFamily.Monospace else null,
+                    textDecoration = if (decorations.isEmpty()) null else TextDecoration.combine(decorations),
+                    color = if (s.link != null) linkColor else androidx.compose.ui.graphics.Color.Unspecified,
+                )
+                addStyle(style, s.start, s.end)
+                s.link?.let { url -> addLink(LinkAnnotation.Clickable(url) { onLink(url) }, s.start, s.end) }
+            }
+        }
+    }
 
 @Composable
 private fun BodyBlock(block: TextBlock, quoted: Boolean, onLink: (String) -> Unit) {

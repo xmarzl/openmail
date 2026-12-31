@@ -33,7 +33,7 @@ Stand 30.12.2026. Gebaut und per Unit-Test geprüft. Auf Emulator und Gerät ung
 - Zitate: `>` entfällt, die Ebene wird als Einrückung mit linker Linie und gedämpfter Farbe gezeigt. Ein langes Zitat (ab 5 Absätzen oder 600 Zeichen) ist eingeklappt hinter „Zitierten Text anzeigen“.
 - Links: http, https, `www.` und Mailadressen sind anklickbar. Fußnoten wie `Seite [1]` mit Block `Links:` am Ende werden aufgelöst: Das Wort vor `[1]` wird zum Link, der Block entfällt. Ist der Block nicht eindeutig, bleibt der Text unverändert.
 - Ein Tipp öffnet nie direkt. Eine eigene Karte am unteren Rand zeigt den Host und die vollständige Adresse, warnt bei `http` und bietet „Öffnen“, „Kopieren“ und „Abbrechen“. `mailto:` öffnet das eigene Schreiben-Fenster. Andere Schemata werden abgelehnt.
-- HTML: Hat die Mail einen Textteil, wird er gezeigt. Darunter steht der Umschalter „Original-Ansicht (HTML)“. Nur-HTML-Mails gehen direkt in die gehärtete Ansicht (kein JavaScript, kein Netz, CSP, keine Remote-Bilder). Die Höhe folgt dem Inhalt. Im Dunkelmodus erzwingt die App helle Schrift. Link-Tipps laufen über dieselbe Karte.
+- HTML: Hat die Mail einen HTML-Teil, wird er gezeigt (Vorgabe des Inhabers vom 31.12.2026), und zwar in der gehärteten Ansicht (kein JavaScript, kein Netz, CSP, keine Remote-Bilder). Hat sie auch einen Textteil, steht darunter der Umschalter „Text-Ansicht“. Die Höhe folgt dem Inhalt. Im Dunkelmodus erzwingt die App helle Schrift. Link-Tipps laufen über dieselbe Karte.
 - Grenzen: Bei mehrwortigen Linktexten wird nur das letzte Wort vor `[1]` zum Link. Bilder aus dem Netz werden nie geladen. `_kursiv_` und `*fett*` bleiben als Zeichen stehen.
 
 ## Benachrichtigungen

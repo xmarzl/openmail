@@ -96,6 +96,8 @@ Folgen:
 
 ## Entscheidung 9: Der Textteil hat Vorrang und wird aufbereitet
 
+Geändert am 31.12.2026 durch den Inhaber: **Die HTML-Ansicht ist die Vorgabe**, in der App und am Rechner. Hat eine Mail einen HTML-Teil, erscheint er in der gehärteten Ansicht. Der aufbereitete Textteil erscheint, wenn es kein HTML gibt, oder über den Umschalter „Text-Ansicht“ (`chooseBodyView(text, html, preferText)`). Die Wahl gilt nur für die offene Mail. Die Härtung bleibt unverändert: kein JavaScript, kein Netz, keine Remote-Bilder. Der Text unten beschreibt den Stand davor und die Aufbereitung des Textteils, die weiter gilt.
+
 Stand: 30.12.2026. Anlass: Mails sahen auf dem Handy zerhackt aus und Links waren nicht anklickbar.
 
 - Gewählt: Hat eine Mail einen Textteil, zeigt die App ihn. `MailText.kt` bereitet ihn auf: Umbrüche zusammenfügen, Zitate als Ebene, Fußnoten-Links auflösen, Links erkennen. Hat die Mail beide Teile, steht darunter der Umschalter „Original-Ansicht (HTML)“. Nur-HTML-Mails gehen in die gehärtete Ansicht.

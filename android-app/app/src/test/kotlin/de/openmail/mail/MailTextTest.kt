@@ -291,12 +291,15 @@ class MailTextTest {
 
     // --- Ansicht ------------------------------------------------------------------------------------------------
 
-    @Test fun `Textteil hat Vorrang vor HTML`() {
-        assertEquals(BodyView.TEXT, chooseBodyView("Hallo", "<p>Hallo</p>"))
-        assertEquals(BodyView.HTML, chooseBodyView("Hallo", "<p>Hallo</p>", preferHtml = true))
+    @Test fun `HTML hat Vorrang und die Text-Ansicht gibt es auf Wunsch`() {
+        assertEquals(BodyView.HTML, chooseBodyView("Hallo", "<p>Hallo</p>"))
+        assertEquals(BodyView.TEXT, chooseBodyView("Hallo", "<p>Hallo</p>", preferText = true))
         assertEquals(BodyView.HTML, chooseBodyView(null, "<p>Hallo</p>"))
         assertEquals(BodyView.HTML, chooseBodyView("  \n", "<p>Hallo</p>"))
-        assertEquals(BodyView.TEXT, chooseBodyView("Hallo", null, preferHtml = true))
+        // Ohne Textteil bleibt es bei HTML, ohne HTML beim Text, was auch immer gewählt ist.
+        assertEquals(BodyView.HTML, chooseBodyView(null, "<p>Hallo</p>", preferText = true))
+        assertEquals(BodyView.TEXT, chooseBodyView("Hallo", null))
+        assertEquals(BodyView.TEXT, chooseBodyView("Hallo", null, preferText = true))
         assertEquals(BodyView.EMPTY, chooseBodyView(null, null))
         assertEquals(BodyView.EMPTY, chooseBodyView("", " "))
         assertTrue(hasBothBodies("a", "<b>a</b>"))

@@ -81,6 +81,12 @@ class ScreenshotTest {
         shot("14-link-bestaetigen", a)
         a.controller.dismissLink()
 
+        a.controller.openMessage(start.messages.first { it.id == "m4" })
+        a.await("Mail mit beiden Teilen offen") { it.detail?.id == "m4" && !it.busy }
+        shot("15-html-ansicht", a)
+        a.controller.toggleBodyView()
+        shot("16-text-ansicht", a)
+
         a.controller.reply(all = false)
         shot("08-antworten", a)
 

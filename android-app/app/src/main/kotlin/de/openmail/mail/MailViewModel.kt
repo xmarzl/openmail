@@ -46,8 +46,8 @@ data class SettingsUi(
 
 /** Zustand der Leseansicht. Wird beim Öffnen einer Mail zurückgesetzt. */
 data class ReadingUi(
-    /** Original-Ansicht (HTML) statt Textteil, wenn die Mail beide Teile hat. */
-    val showHtml: Boolean = false,
+    /** Text-Ansicht statt der Original-Ansicht (HTML), wenn die Mail beide Teile hat. Vorgabe: HTML. */
+    val showText: Boolean = false,
     /** Aufgeklappte lange Zitate (Index des Abschnitts aus [segmentBody]). */
     val expandedQuotes: Set<Int> = emptySet(),
     val recipientsOpen: Boolean = false,
@@ -439,7 +439,7 @@ class MailViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun reading(change: (ReadingUi) -> ReadingUi) = _state.update { it.copy(reading = change(it.reading)) }
 
-    fun toggleHtml() = reading { it.copy(showHtml = !it.showHtml) }
+    fun toggleHtml() = reading { it.copy(showText = !it.showText) }
     fun toggleRecipients() = reading { it.copy(recipientsOpen = !it.recipientsOpen) }
     fun toggleQuote(index: Int) = reading {
         it.copy(expandedQuotes = if (index in it.expandedQuotes) it.expandedQuotes - index else it.expandedQuotes + index)

@@ -129,6 +129,8 @@ data class UiState(
     val detail: EmailDetail? = null,
     /** Angeklickter Link, der auf Bestätigung wartet. Die Oberfläche zeigt das volle Ziel, bevor etwas geöffnet wird. */
     val pendingLink: String? = null,
+    /** Text-Ansicht statt der formatierten Ansicht, wenn die Mail beide Teile hat. Gilt nur für die offene Mail. */
+    val showText: Boolean = false,
     val busy: Boolean = false,
     val error: String? = null,
     val info: String? = null,
@@ -452,7 +454,7 @@ class MailController(
     // --- Lesen -----------------------------------------------------------------------------------------------
 
     fun openMessage(summary: EmailSummary) {
-        _state.update { it.copy(pane = Pane.Reading(summary.id), detail = null, pendingLink = null) }
+        _state.update { it.copy(pane = Pane.Reading(summary.id), detail = null, pendingLink = null, showText = false) }
         op {
             val client = jmap ?: return@op
             val d = client.email(summary.id)
@@ -513,6 +515,8 @@ class MailController(
     fun askLink(url: String) {
         if (isAllowedLink(url)) _state.update { it.copy(pendingLink = url) }
     }
+
+    fun toggleBodyView() = _state.update { it.copy(showText = !it.showText) }
 
     fun dismissLink() = _state.update { it.copy(pendingLink = null) }
 

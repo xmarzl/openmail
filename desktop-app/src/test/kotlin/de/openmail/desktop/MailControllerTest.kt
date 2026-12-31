@@ -139,7 +139,7 @@ class MailControllerTest {
         assertFalse(s.loggedIn)
     }
 
-    @Test fun `Lesen markiert als gelesen und HTML wird Text`() {
+    @Test fun `Lesen markiert als gelesen und HTML wird ohne Skripte und Bilder aufbereitet`() {
         val a = app()
         val start = a.login()
         assertEquals(2, start.unreadByAccount["a1"])
@@ -152,9 +152,11 @@ class MailControllerTest {
         a.controller.openMessage(start.messages.first { it.id == "m3" })
         val html = a.await("HTML-Mail offen") { it.detail?.id == "m3" }.detail!!
         assertNull(html.text)
-        val text = htmlToText(html.html!!)
+        val blocks = htmlToBlocks(html.html!!)
+        val text = blocksToText(blocks)
+        assertEquals(BlockKind.HEADING, blocks.first().kind)
         assertTrue(text.contains("Ihre Rechnung für Dezember liegt bereit."))
-        assertTrue(text.contains("Zur Rechnung (https://stadtwerke.example.test/rechnung)"))
+        assertEquals(listOf("https://stadtwerke.example.test/rechnung"), blocks.flatMap { it.spans }.mapNotNull { it.link })
         assertFalse(text.contains("alert"))
         assertFalse(text.contains("pixel"))
     }

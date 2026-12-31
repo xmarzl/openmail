@@ -284,9 +284,13 @@ class FakeMailServer : Dispatcher() {
         put("hasAttachment", m.attachment != null)
         putJsonObject("mailboxIds") { m.boxes.forEach { put(it, true) } }
         putJsonArray("messageId") { add(JsonPrimitive("${m.id}@example.test")) }
-        putJsonArray("textBody") { add(buildJsonObject { put("partId", "1"); put("type", if (m.text != null) "text/plain" else "text/html") }) }
-        putJsonArray("htmlBody") { add(buildJsonObject { put("partId", "1"); put("type", if (m.html != null && m.text == null) "text/html" else "text/plain") }) }
-        putJsonObject("bodyValues") { putJsonObject("1") { put("value", m.text ?: m.html.orEmpty()) } }
+        // Wie ein echter Server: mit beiden Teilen zeigt textBody auf den Text und htmlBody auf das HTML.
+        putJsonArray("textBody") { add(buildJsonObject { put("partId", if (m.text != null) "t" else "h"); put("type", if (m.text != null) "text/plain" else "text/html") }) }
+        putJsonArray("htmlBody") { add(buildJsonObject { put("partId", if (m.html != null) "h" else "t"); put("type", if (m.html != null) "text/html" else "text/plain") }) }
+        putJsonObject("bodyValues") {
+            m.text?.let { putJsonObject("t") { put("value", it) } }
+            m.html?.let { putJsonObject("h") { put("value", it) } }
+        }
         putJsonArray("attachments") {
             m.attachment?.let { (n, data) -> add(buildJsonObject { put("blobId", "blob-${m.id}"); put("name", n); put("type", "application/pdf"); put("size", data.size) }) }
         }
@@ -302,7 +306,8 @@ class FakeMailServer : Dispatcher() {
                 text = "Hallo Alice,\n\npasst dir Donnerstag um 14 Uhr? Wir wollten den Ablauf für den Workshop \ndurchgehen und die offenen Punkte klären. Den Raum habe ich schon \nreserviert, die Unterlagen liegen bereit.\n\n- bis zu 20 Teilnehmer\n- 120 Minuten\n\nAlle Einzelheiten stehen auf unserer Seite [1].\nFragen gern an bob@example.test.\n\nGruß\nBernd\n\nAm 29.12.2026 08:49, schrieb Alice:\n\n> UNSER PLAN\n> \n> Wir laden zu einer besonderen Reise ein: einer Reise durch Atem, \n> Klang und Bewegung. Getragen von Musik und einer ruhigen Stimme \n> öffnen wir einen Raum für Wahrnehmung.\n> \n> Dauer: 90 Minuten\n> \n> Gruppengröße: 10 bis 25 Personen\n> \n> Raum: Ein ruhiger Ort genügt. Alles Weitere bringen wir mit.\n> \n> Herzliche Grüße\n> Alice\n\n\nLinks:\n------\n[1] https://workshop.example.test/ablauf\n"))
             deliver(FakeMail("m3", "Ihre Rechnung Dezember", "Stadtwerke", "service@stadtwerke.example.test", listOf(user), "2026-12-29T16:05:00Z",
                 html = "<html><head><style>p{color:red}</style><script>alert(1)</script></head><body><h1>Rechnung</h1><p>Ihre Rechnung für <b>Dezember</b> liegt bereit.</p><p><a href=\"https://stadtwerke.example.test/rechnung\">Zur Rechnung</a></p><img src=\"https://zaehler.example.test/pixel.gif\"></body></html>", seen = true))
-            deliver(FakeMail("m4", "Fotos vom Wochenende", "Carla Test", "carla@example.test", listOf(user), "2026-12-28T19:30:00Z", text = "Schau mal, die Bilder sind fertig.", seen = true))
+            deliver(FakeMail("m4", "Fotos vom Wochenende", "Carla Test", "carla@example.test", listOf(user), "2026-12-28T19:30:00Z", text = "Schau mal, die Bilder sind fertig.\n\nGruß\nCarla",
+                html = "<div style=\"display:none\">Vorschautext</div><h2>Fotos vom Wochenende</h2><p>Schau mal, die <b>Bilder</b> sind <i>fertig</i>.</p><ul><li>Freitag: Anreise</li><li>Samstag: Wanderung</li></ul><table><tr><th>Album</th><th>Bilder</th></tr><tr><td>Berge</td><td>48</td></tr></table><p>Alles liegt im <a href=\"https://fotos.example.test/album\">Album</a>.</p><blockquote><p>Hast du die Fotos schon?</p></blockquote><p>Gruß<br>Carla</p><img src=\"https://zaehler.example.test/p.gif\">", seen = true))
             deliver(FakeMail("m5", "Willkommen bei OpenMail", "OpenMail", "hallo@example.test", listOf(user), "2026-11-02T10:00:00Z", text = "Ihr Postfach ist eingerichtet.", seen = true))
             deliver(FakeMail("m6", "", null, "unbekannt@example.test", listOf(user), "2025-06-14T07:00:00Z", text = "Ohne Betreff.", seen = true))
             deliver(FakeMail("m7", "Alte Notiz", "Alice Beispiel", user, listOf(user), "2026-10-01T07:00:00Z", text = "Im Papierkorb.", seen = true, boxes = mutableSetOf("trash")))

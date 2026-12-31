@@ -14,7 +14,7 @@
 - Pakete sprechen nur HTTPS. Klartext nur mit `-PallowCleartext=true` zu Loopback (Entwicklung).
 - Updates: automatische Suche einmal am Tag (abschaltbar), automatisches Installieren nur mit eigenem Schalter (Vorgabe aus). Installiert wird nur ein Paket mit passender SHA-256. In Befehle (`SelfUpdate.kt`) nie Text aus Dateinamen einsetzen.
 - Links aus Mails öffnen nie direkt: erst das volle Ziel zeigen (`askLink`, `openLink`), nur http, https, mailto.
-- Anhänge werden gespeichert, nie von der App geöffnet. HTML-Mails werden zu Text (`HtmlText.kt`), es gibt keinen Browser in der App.
+- Anhänge werden gespeichert, nie von der App geöffnet. HTML-Mails zeichnet die App selbst (`HtmlBlocks.kt`): HTML-Ansicht ist Vorgabe, aber ohne Browser, ohne Bilder, ohne Netz.
 - Systemmeldungen nennen nur die Anzahl neuer Mails. Keine Logs mit Tokens oder Mailinhalt (kein `println`, kein `printStackTrace`).
 - Die App läuft je Benutzer nur einmal (Sperrdatei). Nicht entfernen: zwei Instanzen zerstören die Anmeldung (Token-Rotation).
 - Zustand und Abläufe in `MailController`, nie in Composables. Reine Logik mit Test.
@@ -23,9 +23,9 @@
 - `upgradeUuid` (Windows) und `bundleID` (macOS) in `build.gradle.kts` nie ändern.
 
 ## Offene Fragen
-- Signatur: Apple Developer ID mit Notarisierung und Windows-Zertifikat fehlen. Ohne sie warnen beide Systeme beim ersten Start.
+- Signatur: Der Inhaber beschafft Apple Developer ID und Windows-Zertifikat (zugesagt am 31.12.2026). Schritte und Geheimnisse: `docs/signatur.md`. Bis dahin warnen beide Systeme beim ersten Start.
 - Tests und Paketbau laufen im CI auf macOS und Windows. Dort von Hand ungeprüft: Installation, Schlüsselbund, Systemmeldungen, Update-Ablauf. Liste in `docs/sicherheit.md`.
 - Gemeinsame Releases: Android sucht in `releases/latest` eine `.apk`, Desktop eine `.dmg` oder `.msi`. Ein Release braucht alle Pakete und eine gemeinsame Versionsnummer.
 - macOS mit Intel-Prozessor: der CI-Lauf baut nur für Apple Silicon.
 - Gemeinsamer Kern als eigenes Modul statt Dateiliste. Auch `MailController` und `MailViewModel` (Android) sind sich sehr ähnlich.
-- Nicht enthalten wie bei Android: Suche, Offline-Cache, Anhänge beim Senden. Zusätzlich offen: Bildschirmfoto-Schutz, formatierte Ansicht von HTML-Mails.
+- Nicht enthalten wie bei Android: Suche, Offline-Cache, Anhänge beim Senden. Zusätzlich offen: Bildschirmfoto-Schutz, eingebettete Bilder in HTML-Mails.

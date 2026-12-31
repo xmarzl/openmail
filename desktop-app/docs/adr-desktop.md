@@ -42,12 +42,15 @@ Folgen:
 - Ohne Schlüsselbund (Linux ohne Secret Service) bleibt die Sitzung nur im Arbeitsspeicher. Die Anmeldeseite sagt das.
 - Die App läuft je Benutzer nur einmal (Sperrdatei). Sonst könnten zwei Instanzen dasselbe Refresh-Token senden.
 
-## Entscheidung 5: Kein Browser in der App
+## Entscheidung 5: HTML-Ansicht als Vorgabe, aber kein Browser in der App
 
-- HTML-Mails werden mit `jsoup` (MIT) zu Text. Kein JavaScript, kein Nachladen, keine Zählpixel.
-- Verworfen: eingebettete Browser-Komponente. Sie wäre die größte Angriffsfläche der App und müsste eigene Updates bekommen.
-- Preis: keine Formatierung, keine Bilder. Linkziele stehen als Text hinter dem Link und sind anklickbar (mit Anzeige des Ziels vor dem Öffnen).
-- Hat eine Mail einen Textteil, wird er aufbereitet (`MailText.kt` aus dem Kern, wie Android).
+- Vorgabe des Inhabers vom 31.12.2026: Die HTML-Ansicht ist Standard, in der App und am Rechner.
+- Am Rechner zeichnet die App die Mail selbst (`HtmlBlocks.kt`, Zerlegung mit `jsoup`, MIT): Überschriften, fett, kursiv, unterstrichen, Listen, Zitate, Tabellenzeilen, Links.
+- Verworfen: eingebettete Browser-Komponente. Sie wäre die größte Angriffsfläche der App, vergrößert das Paket um rund 200 MB und müsste eigene Sicherheits-Updates bekommen.
+- Kein JavaScript, kein Nachladen, keine Zählpixel: Es gibt nichts, was das könnte. Versteckter Vorschautext und Formulare erscheinen nicht.
+- Preis: Die Mail sieht nicht aus wie im Browser. Bilder, Farben, Schriften und Spalten-Layouts des Absenders entfallen. Von Bildern erscheint nur der Ersatztext. Android zeigt dieselbe Mail im gehärteten WebView näher am Original.
+- Links sind anklickbar und zeigen vor dem Öffnen das volle Ziel. Nur http, https und mailto werden zu Links.
+- Hat die Mail auch einen Textteil, gibt es den Umschalter „Text-Ansicht“. Der Textteil wird aufbereitet (`MailText.kt` aus dem Kern, wie Android).
 
 ## Entscheidung 6: Anhänge speichern statt öffnen
 

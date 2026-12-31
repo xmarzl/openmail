@@ -128,32 +128,68 @@ class DesktopSettingsTest {
     }
 }
 
-class HtmlTextTest {
+class HtmlBlocksTest {
+    private fun text(html: String) = blocksToText(htmlToBlocks(html))
+
     @Test fun `Skripte Stile und Bilder verschwinden`() {
-        val text = htmlToText("<html><head><style>p{color:red}</style><script>alert('x')</script></head><body><p>Hallo <b>Welt</b></p><img src=\"https://zaehler.example.test/p.gif\"></body></html>")
-        assertEquals("Hallo Welt", text)
+        assertEquals("Hallo Welt", text("<html><head><style>p{color:red}</style><script>alert('x')</script></head><body><p>Hallo <b>Welt</b></p><img src=\"https://zaehler.example.test/p.gif\"></body></html>"))
     }
 
-    @Test fun `Absätze und Zeilenumbrüche bleiben`() {
-        assertEquals("Eins\n\nZwei\nDrei", htmlToText("<p>Eins</p><p>Zwei<br>Drei</p>"))
+    @Test fun `Absätze Zeilenumbrüche und Überschriften bleiben`() {
+        val blocks = htmlToBlocks("<h1>Rechnung</h1><p>Eins</p><p>Zwei<br>Drei</p><hr><h5>Klein</h5>")
+        assertEquals(listOf(BlockKind.HEADING, BlockKind.PARAGRAPH, BlockKind.PARAGRAPH, BlockKind.RULE, BlockKind.HEADING), blocks.map { it.kind })
+        assertEquals(listOf(1, 0, 0, 0, 3), blocks.map { it.level })
+        assertEquals("Zwei\nDrei", blocks[2].text)
     }
 
-    @Test fun `Linkziel steht hinter dem Linktext`() {
-        assertEquals("Zur Rechnung (https://bank.example.test/x)", htmlToText("<a href=\"https://bank.example.test/x\">Zur Rechnung</a>"))
+    @Test fun `fett kursiv und Link stehen an der richtigen Stelle`() {
+        val b = htmlToBlocks("<p>Bitte <b>heute</b> die <a href=\"https://bank.example.test/x\"><i>Rechnung</i></a> zahlen.</p>").single()
+        assertEquals("Bitte heute die Rechnung zahlen.", b.text)
+        val bold = b.spans.single { Mark.BOLD in it.marks }
+        assertEquals("heute", b.text.substring(bold.start, bold.end))
+        val link = b.spans.single { it.link != null }
+        assertEquals("Rechnung", b.text.substring(link.start, link.end))
+        assertEquals("https://bank.example.test/x", link.link)
+        assertEquals(setOf(Mark.ITALIC), link.marks)
     }
 
-    @Test fun `Linkziel zeigt die Täuschung wenn der Text eine andere Adresse nennt`() {
-        val text = htmlToText("<a href=\"https://boese.example.test/\">https://bank.example.test/</a>")
-        assertTrue(text.contains("(https://boese.example.test/)"))
+    @Test fun `nur erlaubte Linkziele werden anklickbar`() {
+        fun links(html: String) = htmlToBlocks(html).flatMap { it.spans }.mapNotNull { it.link }
+        assertEquals(emptyList<String>(), links("<a href=\"javascript:alert(1)\">klick</a>"))
+        assertEquals(emptyList<String>(), links("<a href=\"file:///etc/passwd\">klick</a>"))
+        assertEquals(emptyList<String>(), links("<a href=\"data:text/html,x\">klick</a>"))
+        assertEquals(listOf("mailto:bob@example.test"), links("<a href=\"mailto:bob@example.test\">Bernd</a>"))
+        assertEquals("klick", text("<a href=\"javascript:alert(1)\">klick</a>"))
     }
 
-    @Test fun `gleicher Text und Ziel werden nicht doppelt gezeigt und Skript-Links nie`() {
-        assertEquals("https://a.example.test/", htmlToText("<a href=\"https://a.example.test/\">https://a.example.test/</a>"))
-        assertEquals("klick", htmlToText("<a href=\"javascript:alert(1)\">klick</a>"))
+    @Test fun `Listen mit Punkt und Nummer auch verschachtelt`() {
+        val blocks = htmlToBlocks("<ul><li>Brot</li><li>Milch<ol start=\"3\"><li>frisch</li><li>haltbar</li></ol></li></ul>")
+        assertEquals(listOf("• Brot", "• Milch", "3. frisch", "4. haltbar"), blocks.map { "${it.bullet} ${it.text}" })
+        assertEquals(listOf(1, 1, 2, 2), blocks.map { it.indent })
     }
 
-    @Test fun `Listen werden lesbar`() {
-        assertEquals("- Brot\n- Milch", htmlToText("<ul><li>Brot</li><li>Milch</li></ul>"))
+    @Test fun `Zitate tragen ihre Tiefe`() {
+        val blocks = htmlToBlocks("<p>Antwort</p><blockquote><p>Frage</p><blockquote>älter</blockquote></blockquote><p>Gruß</p>")
+        assertEquals(listOf(0, 1, 2, 0), blocks.map { it.quote })
+    }
+
+    @Test fun `Layout-Tabellen werden Absätze und Datentabellen Zeilen`() {
+        assertEquals("Hallo\n\nWelt", text("<table><tr><td><p>Hallo</p><p>Welt</p></td></tr></table>"))
+        assertEquals("Posten   Preis\n\nStrom   42 EUR", text("<table><tr><th>Posten</th><th>Preis</th></tr><tr><td>Strom</td><td>42 EUR</td></tr></table>"))
+    }
+
+    @Test fun `versteckter Vorschautext und Formulare erscheinen nicht`() {
+        assertEquals("Sichtbar", text("<div style=\"display:none\">geheim</div><span style=\"font-size:0px\">auch</span><p>Sichtbar</p><form><input value=\"x\"><button>Senden</button></form>"))
+    }
+
+    @Test fun `Bild zeigt nur seinen Ersatztext und Leerraum wird zusammengezogen`() {
+        assertEquals("[Bild: Logo] Guten   Tag".replace("   ", " "), text("<p><img alt=\"Logo\" src=\"https://x.example.test/l.png\">  Guten \n\n  &nbsp;Tag </p>"))
+    }
+
+    @Test fun `vorformatierter Text behält seine Zeilen`() {
+        val b = htmlToBlocks("<pre>a  b\n  c</pre>").single()
+        assertEquals(BlockKind.PREFORMATTED, b.kind)
+        assertEquals("a  b\n  c", b.text)
     }
 }
 

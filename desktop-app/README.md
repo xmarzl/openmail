@@ -29,7 +29,7 @@ Hinweis zum Begriff: Die App benutzt kein eigenes Client-Zertifikat. Der Server 
 - Anhänge: ein Klick speichert in „Downloads“. Die App öffnet Anhänge nie selbst.
 - Mailtext wird aufbereitet wie in der Android-App: hart umbrochene Zeilen fließen wieder, Zitate stehen eingerückt, eine lange zitierte Vorgängermail ist eingeklappt.
 - Links sind anklickbar. Ein Klick zeigt erst das volle Ziel, „Öffnen“ ruft den Browser. Mail-Adressen öffnen das eigene Schreiben-Fenster.
-- HTML-Mails ohne Textteil erscheinen als Text. Es gibt keinen Browser in der App.
+- HTML-Mails erscheinen formatiert (Vorgabe): Überschriften, fett, kursiv, Listen, Tabellenzeilen, Zitate, Links. Die App zeichnet das selbst, sie enthält keinen Browser. Bilder, Farben und Schriften des Absenders entfallen, nichts wird aus dem Netz geladen. Mit Textteil gibt es den Umschalter „Text-Ansicht“.
 - Neue Mails: Prüfung alle 1, 5, 15 oder 30 Minuten, solange die App läuft. Die Systemmeldung nennt nur die Anzahl.
 - Einstellungen: Benachrichtigungen, Prüfabstand, Speicheranzeige, Updates, Info.
 - Updates: sucht einmal am Tag von selbst nach einer neuen Version (abschaltbar) und meldet einen Fund. Mit dem zweiten Schalter lädt und installiert die App von selbst (Vorgabe aus). Die manuelle Suche bleibt. Siehe Abschnitt „Updates“.
@@ -52,7 +52,7 @@ Ein Paket lässt sich nur auf dem System bauen, für das es ist. Ohne Mac oder W
 `.github/workflows/desktop.yml` läuft bei Änderungen an `desktop-app/` und auf Knopfdruck (Actions, „Desktop-App“, „Run workflow“).
 Die fertigen Pakete hängen als Artefakte am Lauf.
 
-Die Pakete sind nicht signiert. macOS meldet beim ersten Start, dass der Entwickler unbekannt ist (Rechtsklick, „Öffnen“). Windows zeigt die SmartScreen-Warnung („Weitere Informationen“, „Trotzdem ausführen“). Das endet erst mit einer Signatur (offene Frage in `CLAUDE.md`).
+Die Pakete sind nicht signiert. macOS meldet beim ersten Start, dass der Entwickler unbekannt ist (Rechtsklick, „Öffnen“). Windows zeigt die SmartScreen-Warnung („Weitere Informationen“, „Trotzdem ausführen“). Das endet mit einer Signatur. Was dafür zu tun ist: [`docs/signatur.md`](docs/signatur.md).
 
 ## Updates
 Einstellungen, Abschnitt „Updates“:
@@ -77,7 +77,7 @@ Die App merkt sich die zuletzt benutzte Adresse ohnehin.
 LC_ALL=C.UTF-8 ./gradlew test
 ```
 - 156 Tests des gemeinsamen Kerns, unverändert aus `../android-app/` (JMAP, OAuth, Token-Erneuerung, Adress-Regeln, Update-Prüfer, Mailtext, Oberflächenlogik).
-- 55 Tests der Desktop-App: Schlüsselbund-Ablage, Einstellungen, HTML zu Text, Ordner je System, Installation von Updates, und die Abläufe gegen einen Test-Server im Speicher (`FakeMailServer`): Anmeldung, Lesen, Löschen und Rückgängig, Senden, Anhang, Kontowechsel, Token-Erneuerung, Sperre, Neustart, neue Mails, automatische Updates.
+- 55 Tests der Desktop-App: Schlüsselbund-Ablage, Einstellungen, HTML-Aufbereitung, Ordner je System, Installation von Updates, und die Abläufe gegen einen Test-Server im Speicher (`FakeMailServer`): Anmeldung, Lesen, Löschen und Rückgängig, Senden, Anhang, Kontowechsel, Token-Erneuerung, Sperre, Neustart, neue Mails, automatische Updates.
 - `ScreenshotTest` zeichnet alle Ansichten ohne Bildschirm. Bilder ablegen: `./gradlew test --tests '*ScreenshotTest*' -Pscreenshots=/pfad`.
 
 Gegen eine lokale Dev-Instanz des Servers (`../mailserver/dev/`): `./gradlew run -PallowCleartext=true`, als Server `127.0.0.1:18480` eintragen.
@@ -98,7 +98,7 @@ src/main/kotlin/de/openmail/desktop/
   Panes.kt              Anmeldung, Lesen, Schreiben, Einstellungen, Update-Karte
   KeyringSecretStore.kt Tokens im Schlüsselbund des Systems
   DesktopSettings.kt    Einstellungen (keine Geheimnisse)
-  HtmlText.kt           HTML-Mail zu Text
+  HtmlBlocks.kt         HTML-Mail zu formatierten Absätzen (ohne Browser)
   Downloads.kt          Anhänge speichern, als Download kennzeichnen
   SelfUpdate.kt         Geladenes Update installieren und neu starten
   AppDirs.kt            Ordner je System

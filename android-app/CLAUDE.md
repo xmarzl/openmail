@@ -16,7 +16,7 @@
 - Release bauen nur mit `./release.sh <version>`. Signierschlüssel liegt in `~/.config/openmail/` und nie im Repo.
 - Antworttexte nur über `Response.text()` lesen (IO-Thread), nie `body.string()` auf dem Main-Thread.
 - Updates: automatische Suche höchstens täglich (`UpdateSync`, WorkManager) und beim App-Start, abschaltbar. Automatisches Laden und Installieren nur mit eigenem Schalter (Vorgabe aus). Manuelle Suche bleibt. Entscheidung des Inhabers vom 30.12.2026 (ADR Entscheidung 7 und 11). Installiert wird nur eine APK mit passender SHA-256. Benachrichtigung nennt nur die Version.
-- Mailansicht: Der Textteil hat Vorrang und wird in `MailText.kt` aufbereitet (ADR Entscheidung 9). HTML nur in der gehärteten Ansicht `SafeHtml`: kein JavaScript, kein Netz, CSP. Diese Regeln nie lockern.
+- Mailansicht: Die HTML-Ansicht hat Vorrang (Vorgabe des Inhabers vom 31.12.2026, ADR Entscheidung 9). Der Textteil wird in `MailText.kt` aufbereitet und erscheint ohne HTML-Teil oder über den Umschalter „Text-Ansicht“. HTML nur in der gehärteten Ansicht `SafeHtml`: kein JavaScript, kein Netz, CSP. Diese Regeln nie lockern.
 - Links öffnen nie direkt. Ein Tipp zeigt das vollständige Ziel (`LinkSheet`), erst „Öffnen“ verlässt die App. Nur http, https, mailto (`isAllowedLink`).
 - Kern-Dateien für die Desktop-App (Liste in `../desktop-app/build.gradle.kts`) und `MailText.kt` bleiben ohne Android-Importe und ohne `BuildConfig`. Test-Hilfen mit Android-Bezug gehören nach `AndroidFakes.kt`, nicht nach `Fakes.kt`.
 - Neue Mails: Polling per WorkManager (`MailSync`), kein Google-Push (ADR Entscheidung 8). Auf dem Sperrbildschirm nur „Neue Nachricht“, keine Mailinhalte in Benachrichtigungen oder Logs. Refresh-Sperre prozessweit (`SessionTokenSource`).
