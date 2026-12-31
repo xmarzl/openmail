@@ -69,7 +69,7 @@ Ein Repo, ein Ordner pro Baustein. Ein Klick auf den Namen öffnet den Ordner.
 | Baustein | Was er tut | Stand |
 |---|---|---|
 | **[android-app](./android-app)** | Eigene Mail-App für Android. JMAP, OAuth, Tokens im Android Keystore. | Version 1 auf `main`. Neue Leseansicht (HTML zuerst, Links anklickbar) und automatische Updates gebaut und getestet, auf einem Gerät noch ungeprüft |
-| **[ios-app](./ios-app)** | Eigene Mail-App für iOS. | geplant |
+| **[ios-app](./ios-app)** | Eigene Mail-App für iPhone und iPad (Swift, SwiftUI). JMAP, OAuth, Tokens im Schlüsselbund. | Erste Fassung. Tests und Bau im CI, Ansichten nur im Simulator mit Testdaten gesehen. Kein echtes iPhone, kein echter Server, kein installierbares Paket (braucht Apple Developer Program, siehe `ios-app/docs/verteilung.md`) |
 
 ### Bridges
 

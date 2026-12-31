@@ -63,11 +63,13 @@ Sammelt, was über das Projekt bekannt ist. Quellen: `apple-mail-bridge/docs/`.
 - HTML-Ansicht ist die Vorgabe beim Lesen, in der Android-App und am Rechner. Text-Ansicht per Umschalter.
 - Automatische Update-Suche in allen Apps, automatisches Installieren je mit eigenem Schalter. Die Regel „Updates nur auf Nachfrage“ gilt nicht mehr.
 - Der Inhaber beschafft die Signaturen für macOS und Windows (`desktop-app/docs/signatur.md`).
+- iOS-App begonnen: `ios-app/` (Swift, SwiftUI, eigener Swift-Kern, der dem Kotlin-Kern folgt). Stand: 155 Kern-Tests, CI-Ablauf „iOS“ baut für den Simulator und macht Bildschirmfotos. Verteilung ohne App Store: TestFlight empfohlen (`ios-app/docs/verteilung.md`).
 - Die Bridge ist wieder aufgenommen: ein Quelltext für macOS und Windows in `apple-mail-bridge/`. `windows-mail-bridge/` ist nur Verweis.
 
 ## Offene Fragen
 - Desktop: Signatur für macOS und Windows, erster Start auf echten Geräten, gemeinsame Release-Nummern für Android und Desktop.
 - Bridge: lokales TLS (derzeit bewusst keines, Begründung in `apple-mail-bridge/docs/sicherheit-bridge.md`), Probe mit echten Mail-Programmen, Installationspaket und Signatur.
+- iOS: Apple Developer Program (Inhaber), Probe auf echtem iPhone gegen echten Server, Push für sofortige Meldungen. Drei Fassungen des Protokolls (Rust, Kotlin, Swift): gemeinsamer Kern offen.
 - E6: Recovery bei verlorenem Passkey.
 - E9: Open-Source-Lizenz.
 - Gemeinsamer Kern: Android nutzt `apple-mail-bridge/kern` per UniFFI oder spricht JMAP nativ in Kotlin. Entscheidung liegt beim Android-Baustein.
