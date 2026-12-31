@@ -12,6 +12,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   kern:
     name: Kern (swift test)
@@ -25,3 +29,57 @@ jobs:
       - name: Tests des Kerns
         working-directory: ios-app/Kern
         run: swift test
+
+  app:
+    name: App (Simulator, Bildschirmfotos)
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: ios-app
+    steps:
+      - uses: actions/checkout@v4
+      - name: XcodeGen
+        run: brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+      - name: Projekt erzeugen
+        working-directory: ios-app/App
+        run: xcodegen generate
+      - name: Simulator wählen
+        run: |
+          xcodebuild -version
+          xcrun simctl list devices available
+          UDID=$(tools/simulator.sh)
+          echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
+      - name: App für den Simulator bauen (Debug)
+        run: |
+          mkdir -p build
+          set -o pipefail
+          xcodebuild -project App/OpenMail.xcodeproj -scheme OpenMail -configuration Debug \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" -derivedDataPath build/dd \
+            CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build/bau-debug.log | grep -E "error:|warning: unre|\*\* BUILD" || true
+          grep -q "\*\* BUILD SUCCEEDED \*\*" build/bau-debug.log
+      - name: Bildschirmfotos im Demo-Modus
+        run: |
+          xcrun simctl boot "$SIM_UDID" || true
+          tools/bilder.sh "$SIM_UDID" build/dd/Build/Products/Debug-iphonesimulator/OpenMail.app build/bilder
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bilder-iOS
+          path: ios-app/build/bilder/*.png
+          if-no-files-found: warn
+      - name: App für den Simulator bauen (Release, ohne Demo-Schalter)
+        run: |
+          set -o pipefail
+          xcodebuild -project App/OpenMail.xcodeproj -scheme OpenMail -configuration Release \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" -derivedDataPath build/dd-release \
+            CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build/bau-release.log | grep -E "error:|\*\* BUILD" || true
+          grep -q "\*\* BUILD SUCCEEDED \*\*" build/bau-release.log
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: bau-protokolle-iOS
+          path: ios-app/build/*.log
+          if-no-files-found: ignore
+
+  # Nie gelaufen: Signieren und Hochladen zu TestFlight. Es gibt kein Apple-Konto, kein Zertifikat und keine Geheimnisse.
+  # Die Schritte stehen in ios-app/docs/verteilung.md und werden erst ergänzt, wenn der Inhaber das Konto hat.
