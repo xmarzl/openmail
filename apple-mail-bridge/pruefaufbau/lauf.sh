@@ -53,7 +53,9 @@ python3 "$HIER/einrichten.py" warten
 echo "== Tests"
 cd "$HIER/tests"
 STATUS=0
-python3 -m unittest -v "${PA_TESTS:-test_pruefaufbau}" || STATUS=$?
+# PA_TESTS darf mehrere Testmodule nennen (durch Leerzeichen getrennt).
+# shellcheck disable=SC2086
+python3 -m unittest -v ${PA_TESTS:-test_pruefaufbau} || STATUS=$?
 echo "== Ergebnis je Prüfpunkt (Messwerte dieses Laufs)"
 python3 "$HIER/tests/hilfe.py" zeigen || true
 exit "$STATUS"

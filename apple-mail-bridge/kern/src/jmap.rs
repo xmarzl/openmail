@@ -618,15 +618,18 @@ impl Verbindung {
         Ok(())
     }
 
-    /// Eine Mail im Ordner mit genau dieser Message-ID (ohne spitze Klammern), falls vorhanden.
+    /// Eine der 50 neuesten Mails im Ordner mit genau dieser Message-ID (ohne spitze Klammern), falls vorhanden.
+    /// Senden und Ablegen in "Gesendet" liegen Sekunden auseinander, deshalb genügen die neuesten Mails.
+    /// Der JMAP-Filter `header` findet bei Stalwart v1.2.3 keine Message-ID (geprüft), darum der Vergleich hier.
     pub fn mit_message_id(&self, ordner: &str, message_id: &str) -> Ergebnis<Option<String>> {
-        let ids = self.mail_ids(ordner, Some(json!({"header": ["Message-ID", message_id]})))?;
-        if ids.is_empty() {
-            return Ok(None);
-        }
-        // Der Filter sucht nach Teiltext. Deshalb die Treffer genau vergleichen.
-        let liste: Vec<Value> = self.holen(&ids, &["id".to_owned(), "messageId".to_owned()])?;
-        Ok(liste.iter().find_map(|m| {
+        let kid = self.sitzung()?.konto_id;
+        let r = self.mail(json!([
+            ["Email/query", {"accountId": kid, "filter": {"inMailbox": ordner},
+                "sort": [{"property": "receivedAt", "isAscending": false}], "limit": 50}, "q"],
+            ["Email/get", {"accountId": kid, "#ids": {"resultOf": "q", "name": "Email/query", "path": "/ids"},
+                "properties": ["id", "messageId"]}, "g"],
+        ]))?;
+        Ok(r[1].get("list").and_then(|l| l.as_array()).into_iter().flatten().find_map(|m| {
             let passt = m.get("messageId")?.as_array()?.iter().any(|i| i.as_str() == Some(message_id));
             if passt { m.get("id")?.as_str().map(str::to_owned) } else { None }
         }))

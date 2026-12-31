@@ -1,0 +1,112 @@
+# Baut und prüft die Mail-Bridge (ein Quelltext in apple-mail-bridge/ für macOS und Windows).
+# macOS und Windows: bauen, Unit-Tests, Clippy, Schlüsselbund und Autostart des Systems, Programme als Artefakte.
+# Ubuntu: Prüfaufbau mit echtem Stalwart im Container, Bridge-Tests mit imaplib, mbsync und curl.
+# Die Programme sind nicht signiert. Es wird nichts veröffentlicht.
+name: Bridge
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "apple-mail-bridge/**"
+      - "windows-mail-bridge/**"
+      - ".github/workflows/bridge.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  programm:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            name: macos-arm64
+          - os: windows-latest
+            name: windows-x64
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: apple-mail-bridge
+    env:
+      # Windows: aws-lc-sys nutzt mitgelieferte Assembler-Objekte, falls NASM fehlt.
+      AWS_LC_SYS_PREBUILT_NASM: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy --no-self-update
+          rustup default stable
+          rustc --version
+      - name: Bauen
+        run: cargo build --release --locked
+      - name: Unit-Tests
+        run: cargo test --workspace --locked
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Programm startet
+        run: |
+          target/release/mailbridge version
+          target/release/mailbridge hilfe
+          target/release/mailbridge status --ablage speicher --datenordner "$RUNNER_TEMP/bridge-daten"
+      # Echter Schlüsselbund des Systems (macOS Keychain, Windows Credential Manager) mit einem Testeintrag.
+      # Kein echtes Geheimnis. Ein Fenster des Systems würde den Schritt an der Zeitgrenze scheitern lassen.
+      - name: Schlüsselbund des Systems
+        timeout-minutes: 3
+        run: target/release/mailbridge selbsttest
+      - name: Status mit Schlüsselbund (nicht angemeldet)
+        timeout-minutes: 3
+        run: target/release/mailbridge status --datenordner "$RUNNER_TEMP/bridge-daten" | tee status.txt && grep -q "Angemeldet: nein" status.txt
+      - name: Autostart einrichten und entfernen
+        timeout-minutes: 3
+        run: |
+          target/release/mailbridge autostart an
+          target/release/mailbridge autostart status | grep -q "Autostart: an"
+          target/release/mailbridge autostart aus
+          target/release/mailbridge autostart status | grep -q "Autostart: aus"
+      - name: macOS für Intel bauen
+        if: runner.os == 'macOS'
+        run: |
+          rustup target add x86_64-apple-darwin
+          cargo build --release --locked --target x86_64-apple-darwin
+          mkdir -p target/release/intel
+          cp target/x86_64-apple-darwin/release/mailbridge target/x86_64-apple-darwin/release/mailbridge-dienst target/release/intel/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mailbridge-${{ matrix.name }}
+          if-no-files-found: error
+          path: |
+            apple-mail-bridge/target/release/mailbridge
+            apple-mail-bridge/target/release/mailbridge-dienst
+            apple-mail-bridge/target/release/mailbridge.exe
+            apple-mail-bridge/target/release/mailbridge-dienst.exe
+            apple-mail-bridge/target/release/intel/mailbridge
+            apple-mail-bridge/target/release/intel/mailbridge-dienst
+
+  pruefaufbau:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: apple-mail-bridge
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust und Werkzeuge
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy --no-self-update
+          rustup default stable
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends isync lsof curl
+          docker version --format '{{.Server.Version}}'
+          mbsync --version
+      - name: Unit-Tests und Clippy
+        run: make pruefen
+      - name: Prüfaufbau (Stalwart, Prüfpunkte)
+        run: make test
+      - name: Bridge mit imaplib und smtplib
+        run: make test-bridge
+      - name: Bridge mit mbsync und curl
+        run: make test-bridge-programme

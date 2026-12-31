@@ -40,7 +40,7 @@ const MAX_UNLESBAR: u32 = 20;
 /// IMAP verlangt mindestens 30 Minuten bis zum automatischen Abmelden.
 const RUHE: Duration = Duration::from_secs(30 * 60);
 /// Abstand, in dem IDLE den Server nach Änderungen fragt.
-const IDLE_TAKT: Duration = Duration::from_secs(10);
+const IDLE_TAKT: Duration = Duration::from_secs(5);
 const FAEHIGKEITEN: &str = "IMAP4rev1 AUTH=PLAIN IDLE UIDPLUS MOVE SPECIAL-USE CHILDREN UNSELECT NAMESPACE ID";
 const ERLAUBTE_FLAGS: &str = "\\Answered \\Flagged \\Deleted \\Seen \\Draft";
 
@@ -793,6 +793,14 @@ impl Sitzung<'_> {
         Ok(())
     }
 
+    /// Nach APPEND oder COPY in den gerade ausgewählten Ordner: die neue Mail sofort melden (EXISTS).
+    fn offenen_ordner_nachziehen(&mut self, ordner: &str) -> R<()> {
+        if self.auswahl.as_ref().is_some_and(|a| a.ordner_id == ordner) {
+            self.aenderungen_melden()?;
+        }
+        Ok(())
+    }
+
     fn fetch(&mut self, menge: &SequenceSet, namen: &[MessageDataItemName], uid: bool) -> R<()> {
         if namen.iter().any(|n| matches!(n, MessageDataItemName::Binary { .. } | MessageDataItemName::BinarySize { .. })) {
             return nein("BINARY nicht unterstuetzt");
@@ -1086,7 +1094,6 @@ impl Sitzung<'_> {
             })
             .collect();
         let quelle: Vec<u32> = stellen.iter().map(|i| a.mails[*i].uid).collect();
-        let uidvalidity_quelle = self.d.uids.stand(&a.ordner_id).0;
         let ergebnis = self.d.konto.importieren_viele(&ziel.ordner.id, &neu)?;
         let (mut von, mut ids) = (Vec::new(), Vec::new());
         for (uid, id) in quelle.iter().zip(ergebnis) {
@@ -1098,8 +1105,8 @@ impl Sitzung<'_> {
         if ids.len() < quelle.len() {
             return nein("einige Mails konnte der Server nicht kopieren");
         }
-        let _ = uidvalidity_quelle;
         let (uv, nach) = self.d.uids.vergeben(&ziel.ordner.id, &ids);
+        self.offenen_ordner_nachziehen(&ziel.ordner.id)?;
         if von.is_empty() {
             return Ok(self.zeile(&format!("{tag} OK COPY fertig (nichts zu kopieren)"))?);
         }
@@ -1172,6 +1179,7 @@ impl Sitzung<'_> {
             }
         };
         let (uv, uids) = self.d.uids.vergeben(&ziel.ordner.id, &[id]);
+        self.offenen_ordner_nachziehen(&ziel.ordner.id)?;
         Ok(self.zeile(&format!("{tag} OK [APPENDUID {uv} {}] APPEND fertig", uids[0]))?)
     }
 

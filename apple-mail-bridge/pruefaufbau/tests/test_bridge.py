@@ -5,42 +5,19 @@ import email
 import email.policy
 import imaplib
 import os
-import queue
-import re
 import smtplib
 import socket
 import subprocess
-import threading
 import time
 import unittest
 import uuid
 
 import hilfe
+from bridge_start import IMAP_PORT, SMTP_PORT, bridge_starten
 from test_pruefaufbau import PORT_VERBOTEN, konto_id, lan_ip, mail_finden, mail_senden, port_offen
 
-BIN = os.environ.get("PA_BRIDGE_BIN", "")
-IMAP_PORT = int(os.environ.get("PA_BRIDGE_IMAP_PORT", "18143"))
-SMTP_PORT = int(os.environ.get("PA_BRIDGE_SMTP_PORT", "18125"))
 GERAET = "bridge-test"
 ALICE, BOB = hilfe.adresse("alice"), hilfe.adresse("bob")
-
-
-def geraet_bestaetigen(user_code, konto):
-    """Gibt den Code der Bridge frei wie die Seite /device (interne Schnittstelle, an v1.2.3 gebunden)."""
-    status, a = hilfe.http("POST", hilfe.BASIS + "/api/auth", daten={
-        "type": "authDevice", "accountName": hilfe.adresse(konto), "accountSecret": hilfe.passwort(konto),
-        "code": user_code, "consent": True})
-    assert status == 200 and isinstance(a, dict) and a.get("type") == "verified", (status, a)
-
-
-def bridge_beenden(p):
-    if p.poll() is None:
-        p.terminate()
-        try:
-            p.wait(10)
-        except subprocess.TimeoutExpired:
-            p.kill()
-            p.wait(10)
 
 
 class Bridge(unittest.TestCase):
@@ -48,32 +25,7 @@ class Bridge(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        assert BIN and os.path.exists(BIN), "PA_BRIDGE_BIN fehlt (Aufruf über make test-bridge)"
-        p = subprocess.Popen([BIN, "starten", "--server", hilfe.BASIS, "--erlaube-http", "--ablage", "speicher",
-                              "--geraet", GERAET, "--imap-port", str(IMAP_PORT), "--smtp-port", str(SMTP_PORT)],
-                             stdout=subprocess.PIPE, text=True)
-        cls.addClassCleanup(bridge_beenden, p)
-        with open(os.environ["PA_BRIDGE_PID"], "w") as f:
-            f.write(str(p.pid))
-        zeilen = queue.Queue()
-        threading.Thread(target=lambda: [zeilen.put(z) for z in p.stdout], daemon=True).start()
-        ende = time.monotonic() + 90
-        cls.passwort = None
-        while True:
-            rest = ende - time.monotonic()
-            assert rest > 0 and p.poll() is None, "Bridge nicht bereit (Exit %s)" % p.poll()
-            try:
-                z = zeilen.get(timeout=rest).strip()
-            except queue.Empty:
-                continue
-            if z.startswith("Code: "):
-                geraet_bestaetigen(z.split(": ", 1)[1], "alice")
-            elif z.startswith("Lokales Passwort"):
-                cls.passwort = z.rsplit(": ", 1)[1]  # nur im Speicher dieses Tests
-            elif z == "Bereit":
-                break
-        assert cls.passwort, "Bridge hat kein lokales Passwort angezeigt"
-        cls.prozess = p
+        bridge_starten(cls, GERAET)
         # Eigene Anmeldungen des Tests (nicht der Bridge) für Senden von bob und Prüfen bei bob.
         cls.bob = {"bearer": hilfe.geraet_anmelden(hilfe.client_registrieren("pruef-bridge-bob"), "bob")[1]["access_token"]}
 
@@ -206,6 +158,8 @@ class Bridge(unittest.TestCase):
                 s.sendmail(ALICE, [BOB], "Subject: gesperrt\r\n\r\nx\r\n")
             self.assertEqual(e.exception.smtp_code, 554)
         self.assertEqual(hilfe.api_status(alice), 200, "andere Anmeldung von alice muss gültig bleiben")
+        # Nach der Sperre löscht die Bridge auch ihre UID-Zuordnung.
+        self.assertFalse(os.path.exists(os.path.join(self.datenordner, "uids.json")), "UID-Zuordnung nicht gelöscht")
         hilfe.ergebnis("Bridge Sperre", "bestanden", "Anmeldung der Bridge am Server gelöscht; IMAP-SELECT abgelehnt nach "
                        "%s s mit: %s; SMTP DATA 554; andere Anmeldung von alice weiter gültig" % (sekunden, fehler[0][:120]),
                        "make test-bridge (test_05_geraet_gesperrt)")
