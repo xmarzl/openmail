@@ -1,0 +1,45 @@
+# Bildschirmfotos der Desktop-App auf echtem macOS und Windows. Start von Hand (Actions, „Bildschirmfotos“).
+# 1. Alle Ansichten, vom Test gegen den Test-Server gezeichnet (nur Testdaten, ohne Fensterrahmen).
+# 2. Das echte Fenster nach dem Start der App (Anmeldeseite, mit Fensterrahmen).
+name: Bildschirmfotos
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fotos:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Ansichten zeichnen
+        run: ./gradlew test --tests '*ScreenshotTest*' -Pneutral=true "-Pscreenshots=$PWD/build/bilder"
+      - name: Echtes Fenster fotografieren
+        continue-on-error: true
+        run: |
+          ./gradlew run -Pneutral=true > build/lauf.log 2>&1 &
+          sleep 75
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            screencapture -x build/bilder/00-echtes-fenster.png
+          else
+            powershell -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms,System.Drawing; \$b=[System.Windows.Forms.SystemInformation]::VirtualScreen; \$bmp=New-Object System.Drawing.Bitmap \$b.Width,\$b.Height; \$g=[System.Drawing.Graphics]::FromImage(\$bmp); \$g.CopyFromScreen(\$b.Left,\$b.Top,0,0,\$bmp.Size); \$bmp.Save('build/bilder/00-echtes-fenster.png')"
+          fi
+          tail -n 5 build/lauf.log || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bilder-${{ runner.os }}
+          path: desktop-app/build/bilder/*.png
