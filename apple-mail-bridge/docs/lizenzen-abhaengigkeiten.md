@@ -21,7 +21,7 @@
 - webpki-roots 1.x: CDLA-Permissive-2.0 (Wurzelzertifikate, Datenlizenz).
 - Unicode-Tabellen (icu-Crates u. a.): Unicode-3.0.
 
-- Über keyring: security-framework 2.11.1 und core-foundation 0.9.4 (macOS, MIT OR Apache-2.0), windows-sys 0.60.2 (Windows, MIT OR Apache-2.0), zeroize 1.9.2 (Apache-2.0 OR MIT).
+- Über keyring (`cargo tree`): security-framework 3.7.0 mit core-foundation 0.10.1 (macOS, MIT OR Apache-2.0), windows-sys 0.60.2 und byteorder 1.5.1 (Windows, MIT OR Apache-2.0 bzw. Unlicense OR MIT).
 - Über imap-codec: chrono 0.4.45 (MIT OR Apache-2.0). OSV meldet dafür RUSTSEC-2026-0543 („unmaintained“), siehe `sicherheit-bridge.md` Punkt 18.
 
 ## Gesamtbild (131 fremde Pakete im Lockfile, 2026-12-31)
