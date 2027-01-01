@@ -31,10 +31,14 @@ jobs:
           case "$VERSION" in *[!0-9.]*|"") echo "Version nur Ziffern und Punkte"; exit 1;; esac
       - name: Entwurf anlegen (falls noch keiner da ist)
         run: |
+          NOTIZ="Android: neue Leseansicht (HTML zuerst), Links anklickbar, automatische Updates, Hinweis und Knopf gegen verspätete Benachrichtigungen. Neu: OpenMail für macOS und Windows. Die Desktop-Pakete sind noch nicht signiert, das System warnt beim ersten Start."
           if ! gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
-              --title "OpenMail $VERSION" \
-              --notes "Android: neue Leseansicht (HTML zuerst), Links anklickbar, automatische Updates. Neu: OpenMail für macOS und Windows. Die Desktop-Pakete sind noch nicht signiert, das System warnt beim ersten Start."
+            gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "OpenMail $VERSION" --notes "$NOTIZ"
+          elif [ "$(gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = "true" ]; then
+            # Ein vorhandener Entwurf zeigt danach auf den Stand dieses Laufs. Ein veröffentlichtes Release bleibt unberührt.
+            gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --notes "$NOTIZ"
+          else
+            echo "Release v$VERSION ist schon veröffentlicht. Bitte eine neue Versionsnummer wählen."; exit 1
           fi
 
   desktop:
