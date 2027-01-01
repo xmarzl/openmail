@@ -8,6 +8,9 @@
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <!-- Android 13+: Benachrichtigungen über neue Mails. Die Oberfläche fragt erst auf Nachfrage des Nutzers. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Die App darf den Nutzer fragen, ob Android sie vom Akku-Sparen ausnimmt. Sonst schiebt Android die Hintergrundprüfung
+         auf, bis die App wieder geöffnet wird. Kein Google-Push, deshalb gibt es keinen anderen Weg. Nur auf Tipp des Nutzers. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <application
         android:name=".OpenMailApp"

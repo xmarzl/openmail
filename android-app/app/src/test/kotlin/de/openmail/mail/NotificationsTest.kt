@@ -52,4 +52,11 @@ class NotificationsTest {
         assertEquals(true, odd.length < 80)
         assertEquals(false, Notifications.updateReadyText().isBlank())
     }
+
+    @Test fun `Hinweis zur Hintergrundprüfung nur bei eingeschalteten Benachrichtigungen`() {
+        assertEquals(null, Notifications.backgroundHint(notificationsOn = false, batteryUnrestricted = false))
+        assertEquals(null, Notifications.backgroundHint(notificationsOn = false, batteryUnrestricted = true))
+        assertTrue(Notifications.backgroundHint(notificationsOn = true, batteryUnrestricted = false)!!.contains("Akku-Sparen"))
+        assertTrue(Notifications.backgroundHint(notificationsOn = true, batteryUnrestricted = true)!!.contains("nicht ein"))
+    }
 }

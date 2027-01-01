@@ -128,6 +128,19 @@ private fun UpdateBanner(version: String, onClick: () -> Unit) {
     }
 }
 
+/** Hinweis, dass Android die Hintergrundprüfung bremst. Tippen führt zu den Einstellungen mit dem Knopf dagegen. */
+@Composable
+private fun BackgroundBanner(onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.errorContainer).clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text("Benachrichtigungen kommen verspätet", Modifier.weight(1f), color = MaterialTheme.colorScheme.onErrorContainer, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("Beheben", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onErrorContainer)
+    }
+}
+
 // --- Obere Leiste und Kontoauswahl --------------------------------------------------------------------------
 
 /** Adresse des aktiven Kontos über die ganze freie Breite, rechts daneben der Pfeil (dreht sich beim Aufklappen). */
@@ -228,6 +241,7 @@ fun MailHome(state: UiState, vm: MailViewModel, onMenu: () -> Unit, modifier: Mo
         Box(Modifier.weight(1f).fillMaxWidth()) {
             Column(Modifier.fillMaxSize()) {
                 (state.update as? UpdateState.Available)?.let { UpdateBanner(it.info.version, vm::openSettings) }
+                if (state.settings.notificationsOn && !state.settings.batteryUnrestricted) BackgroundBanner(vm::openSettings)
                 state.currentBox?.let { box ->
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),

@@ -95,6 +95,16 @@ fun SettingsScreen(state: UiState, vm: MailViewModel, onToggleNotifications: (Bo
                     )
                     TextButton(onClick = { openNotificationSettings(context) }) { Text("Android-Einstellungen öffnen") }
                 }
+                Notifications.backgroundHint(s.notificationsOn, s.batteryUnrestricted)?.let { hint ->
+                    if (s.batteryUnrestricted) {
+                        Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        Text(hint, color = MaterialTheme.colorScheme.error)
+                        OutlinedButton(onClick = { askBatteryExemption(context) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                            Text("Akku-Sparen für OpenMail ausschalten")
+                        }
+                    }
+                }
                 Text("Prüfintervall", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 48.dp)) {
                     AppSettings.ALLOWED_INTERVALS.forEach { minutes ->
@@ -159,6 +169,17 @@ fun SettingsScreen(state: UiState, vm: MailViewModel, onToggleNotifications: (Bo
 private fun openInstallPermission(context: Context) {
     val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     runCatching { context.startActivity(intent) }
+}
+
+/**
+ * Fragt Android, die App vom Akku-Sparen auszunehmen (Systemdialog). Kennt das Gerät den Dialog nicht, öffnet sich die
+ * Liste in den Android-Einstellungen. Das Ergebnis liest `refreshSettings` beim Zurückkommen.
+ */
+@android.annotation.SuppressLint("BatteryLife")
+private fun askBatteryExemption(context: Context) {
+    val ask = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    if (runCatching { context.startActivity(ask) }.isSuccess) return
+    runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
 
 private fun openNotificationSettings(context: Context) {

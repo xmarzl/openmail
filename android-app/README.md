@@ -38,6 +38,7 @@ Stand 30.12.2026. Gebaut und per Unit-Test geprüft. Auf Emulator und Gerät ung
 
 ## Benachrichtigungen
 - Kein Google-Push (FCM). Android startet alle 15, 30 oder 60 Minuten (Standard 15, Minimum von WorkManager) eine kurze Prüfung, nur mit Netz und nur bei eingeschaltetem Schalter. Mails kommen also mit bis zu 15 Minuten Verzögerung, bei Doze später. Begründung und spätere Option: ADR Entscheidung 8.
+- Akku-Sparen: Ohne Ausnahme schiebt Android die Prüfung oft auf, bis die App wieder geöffnet wird (Doze, App-Standby; gemeldet vom Inhaber am 01.01.2027). Die App zeigt dann auf der Startseite „Benachrichtigungen kommen verspätet“ und in den Einstellungen den Knopf „Akku-Sparen für OpenMail ausschalten“ (`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, Rückfrage des Systems). Manche Hersteller (Samsung, Xiaomi, Huawei) haben zusätzlich eigene Schlaf-Listen in ihren Einstellungen. Auf einem Gerät ungeprüft.
 - Je Konto eine Meldung: eine neue Mail zeigt Absender und Betreff, mehrere eine Sammelmeldung („3 neue Nachrichten“, Konto als Untertitel). Tippen öffnet die App. Auf dem Sperrbildschirm steht nur „Neue Nachricht“. Keine Textkörper, keine Logs.
 - Die erste Prüfung nach der Anmeldung merkt nur den Zustand und meldet keine alten ungelesenen Mails.
 - Die Berechtigung `POST_NOTIFICATIONS` (Android 13+) fragt die Oberfläche, wenn der Nutzer den Schalter in den Einstellungen einschaltet. Bei Ablehnung bleibt der Schalter aus und ein Hinweis nennt den Weg in die Android-Einstellungen.

@@ -36,6 +36,8 @@ data class SettingsUi(
     val intervalMinutes: Int = AppSettings.DEFAULT_INTERVAL,
     /** Der Nutzer hat die Berechtigung abgelehnt: die Oberfläche zeigt den Hinweis, wo man sie erlaubt. */
     val permissionDenied: Boolean = false,
+    /** Android nimmt die App vom Akku-Sparen aus. Ohne das verschiebt Android die Hintergrundprüfung oft um Stunden. */
+    val batteryUnrestricted: Boolean = true,
     /** Automatisch nach Updates suchen (täglich im Hintergrund und beim App-Start). */
     val autoUpdateCheck: Boolean = true,
     /** Gefundene Updates automatisch laden und installieren. */
@@ -679,6 +681,7 @@ class MailViewModel(app: Application) : AndroidViewModel(app) {
                     notificationsOn = settings.notificationsEnabled && Notifications.canNotify(app),
                     intervalMinutes = settings.syncIntervalMinutes,
                     permissionDenied = it.settings.permissionDenied && !Notifications.canNotify(app),
+                    batteryUnrestricted = Notifications.batteryUnrestricted(app),
                     autoUpdateCheck = settings.autoUpdateCheck,
                     autoUpdateInstall = settings.autoUpdateInstall,
                     installSupport = autoInstallSupport(

@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -48,6 +49,16 @@ object Notifications {
     /** Text der Meldung, wenn das Update geladen und geprüft ist und Android noch eine Bestätigung braucht. */
     fun updateReadyText(): String = "Geladen und geprüft. Tippen zum Installieren."
 
+    /**
+     * Hinweis unter dem Schalter, ob Android die Hintergrundprüfung bremst. Null = kein Hinweis (Benachrichtigungen aus).
+     */
+    fun backgroundHint(notificationsOn: Boolean, batteryUnrestricted: Boolean): String? = when {
+        !notificationsOn -> null
+        batteryUnrestricted -> "Hintergrundprüfung: Android schränkt OpenMail nicht ein."
+        else -> "Android spart bei OpenMail Akku. Dann kommen Benachrichtigungen oft erst, wenn die App geöffnet wird. " +
+            "Für pünktliche Benachrichtigungen das Akku-Sparen für OpenMail ausschalten."
+    }
+
     private const val MAX_VERSION_CHARS = 32
     private const val MAX_LINE_CHARS = 160
     private fun String.clean() = replace(Regex("[\\p{Cntrl}\\s]+"), " ").trim()
@@ -62,6 +73,11 @@ object Notifications {
         }
         manager.createNotificationChannel(channel)
     }
+
+    /** Android nimmt die App vom Akku-Sparen aus (Doze, App-Standby). Bei einem Fehler: unbekannt, also kein Hinweis. */
+    fun batteryUnrestricted(context: Context): Boolean = runCatching {
+        context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) ?: true
+    }.getOrDefault(true)
 
     /** Berechtigung (ab Android 13) erteilt und Benachrichtigungen für die App nicht abgeschaltet. */
     fun canNotify(context: Context): Boolean {
