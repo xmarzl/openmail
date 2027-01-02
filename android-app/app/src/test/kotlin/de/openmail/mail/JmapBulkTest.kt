@@ -243,6 +243,37 @@ class JmapBulkTest {
         assertTrue(e!!.message, e.message!!.contains("2 von 3") && e.message!!.contains("notFound") && e.message!!.contains("forbidden"))
     }
 
+    @Test fun `Ordner leeren löscht endgültig, lässt Mails in anderen Ordnern stehen und hört bei leerem Ordner auf`() = runTest {
+        var round = 0
+        api { calls ->
+            when (calls[0].first) {
+                "Email/query" -> {
+                    round++
+                    val list = if (round == 1) """{"id":"a","mailboxIds":{"trash":true}},{"id":"b","mailboxIds":{"trash":true,"label":true}}""" else ""
+                    """["Email/query",{"ids":[]},"c0"],["Email/get",{"list":[$list]},"c1"]"""
+                }
+                else -> """["Email/set",{"updated":{"b":null},"destroyed":["a"]},"c0"]"""
+            }
+        }
+        assertEquals(2, client().emptyMailbox("trash"))
+        val set = requests.single { it.first == "Email/set" }.second
+        assertEquals("[\"a\"]", set["destroy"].toString())
+        assertEquals("{\"b\":{\"mailboxIds/trash\":null}}", set["update"].toString())
+        assertEquals(2, requests.count { it.first == "Email/query" })
+        assertEquals("{\"inMailbox\":\"trash\"}", requests.first { it.first == "Email/query" }.second["filter"].toString())
+    }
+
+    @Test fun `Ordner leeren meldet abgelehnte Mails und läuft nicht endlos`() = runTest {
+        api { calls ->
+            if (calls[0].first == "Email/query") """["Email/query",{"ids":[]},"c0"],["Email/get",{"list":[{"id":"a","mailboxIds":{"trash":true}}]},"c1"]"""
+            else """["Email/set",{"notDestroyed":{"a":{"type":"forbidden"}}},"c0"]"""
+        }
+        val e = runCatching { client().emptyMailbox("trash") }.exceptionOrNull()
+        assertTrue(e is ServerException)
+        assertTrue(e!!.message, e.message!!.contains("forbidden"))
+        assertEquals(1, requests.count { it.first == "Email/set" })
+    }
+
     @Test fun `restore setzt die ursprünglichen Postfächer zurück`() = runTest {
         api { """["Email/set",{"updated":{"a":null,"b":null}},"c0"]""" }
         client().restore(listOf(summary("a", "in"), summary("b", "in", "label")))

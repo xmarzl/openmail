@@ -349,4 +349,67 @@ class MailTextTest {
         assertFalse(isHeadingBlock(TextBlock(0, "ERSTE ZEILE\nZWEITE ZEILE")))
         assertFalse(isHeadingBlock(TextBlock(0, "A".repeat(61))))
     }
+
+    // --- Bilder und Anhänge ------------------------------------------------------------------------------------
+
+    private fun part(blob: String, type: String, disposition: String?, cid: String?, name: String? = "datei") =
+        BodyPart(blob, name, type, 100, disposition, cid)
+
+    @Test fun `eingebettetes Bild ist kein Anhang`() {
+        val html = """<p>Logo: <img src="cid:logo@x"></p>"""
+        val parts = splitParts(listOf(part("b1", "image/png", "inline", "<logo@x>"), part("b2", "application/pdf", "attachment", null, "a.pdf")), html)
+        assertEquals(listOf(Attachment("b2", "a.pdf", "application/pdf", 100)), parts.attachments)
+        assertEquals(listOf(InlineImage("logo@x", "b1", "image/png", 100)), parts.inline)
+    }
+
+    @Test fun `Bild mit Content-ID zählt als eingebettet wenn das HTML es zeigt oder es inline markiert ist`() {
+        assertEquals(1, splitParts(listOf(part("b", "image/jpeg", "attachment", "foto")), """<img src='CID:foto'>""").inline.size)
+        assertEquals(1, splitParts(listOf(part("b", "image/jpeg", "inline", "foto")), "<p>ohne Verweis</p>").inline.size)
+        assertEquals(0, splitParts(listOf(part("b", "image/jpeg", "attachment", "foto")), "<p>ohne Verweis</p>").inline.size)
+    }
+
+    @Test fun `ohne HTML-Teil und ohne Content-ID bleibt alles Anhang`() {
+        assertEquals(1, splitParts(listOf(part("b", "image/png", "inline", "logo")), null).attachments.size)
+        assertEquals(1, splitParts(listOf(part("b", "image/png", "inline", null)), "<p>x</p>").attachments.size)
+        assertEquals(1, splitParts(listOf(part("b", "application/pdf", "inline", "doc")), """<a href="cid:doc">x</a>""").attachments.size)
+        assertEquals("anhang", splitParts(listOf(part("b", "application/pdf", null, null, null)), null).attachments.single().name)
+    }
+
+    @Test fun `cid-Verweise werden durch geladene Bilder ersetzt, unbekannte bleiben`() {
+        val html = """<img src="cid:a"><img src='cid:b'><td background=cid:a>"""
+        val out = embedInlineImages(html, mapOf("a" to "data:image/png;base64,QQ=="))
+        assertEquals("""<img src="data:image/png;base64,QQ=="><img src='cid:b'><td background=data:image/png;base64,QQ==>""", out)
+        assertEquals(html, embedInlineImages(html, emptyMap()))
+        assertEquals(setOf("a", "b"), referencedCids(html))
+    }
+
+    @Test fun `nur ungefährliche Bildtypen werden eingebettet`() {
+        assertTrue(isInlineImageType("image/PNG"))
+        assertTrue(isInlineImageType("image/jpeg"))
+        assertFalse(isInlineImageType("image/svg+xml"))
+        assertFalse(isInlineImageType("text/html"))
+    }
+
+    @Test fun `Bilder aus dem Internet werden erkannt`() {
+        assertTrue(hasRemoteImages("""<img alt="x" src="https://example.test/a.png">"""))
+        assertTrue(hasRemoteImages("""<IMG SRC=http://example.test/pixel.gif>"""))
+        assertTrue(hasRemoteImages("""<td style="background:url('https://example.test/b.png')">"""))
+        assertTrue(hasRemoteImages("""<table background="https://example.test/b.png">"""))
+        assertFalse(hasRemoteImages("""<img src="cid:logo"><img src="data:image/png;base64,QQ=="><a href="https://example.test">x</a>"""))
+        assertFalse(hasRemoteImages(null))
+    }
+
+    @Test fun `Richtlinie erlaubt Bilder über HTTPS nur auf Wunsch und nie Skripte`() {
+        val off = safeHtmlDocument("<p>x</p>", dark = false)
+        val on = safeHtmlDocument("<p>x</p>", dark = false, remoteImages = true)
+        assertTrue(off.contains("img-src data:;"))
+        assertFalse(off.contains("https:"))
+        assertTrue(on.contains("img-src data: https:;"))
+        for (doc in listOf(off, on)) {
+            assertTrue(doc.contains("default-src 'none'"))
+            assertFalse(doc.contains("script-src"))
+            assertFalse(doc.contains("http:"))
+            assertTrue(doc.contains("no-referrer"))
+        }
+    }
 }

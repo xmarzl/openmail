@@ -210,7 +210,7 @@ public func formatQuotaBytes(_ bytes: Int) -> String {
 }
 
 public func formatQuota(_ info: QuotaInfo?) -> QuotaText {
-    guard let info else { return QuotaText(text: "Speicherplatz: Der Server meldet kein Limit.", fraction: nil, percent: nil, critical: false) }
+    guard let info else { return QuotaText(text: "Für dieses Postfach ist kein Limit eingestellt. Der Platz endet erst, wenn die Festplatte des Servers voll ist.", fraction: nil, percent: nil, critical: false) }
     guard let limit = info.limitBytes, limit > 0 else {
         return QuotaText(text: "\(formatQuotaBytes(info.usedBytes)) belegt", fraction: nil, percent: nil, critical: false)
     }

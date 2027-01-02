@@ -23,6 +23,7 @@
 - `upgradeUuid` (Windows) und `bundleID` (macOS) in `build.gradle.kts` nie ändern.
 
 ## Offene Fragen
+- Nachziehen aus Android (02.01.2027): „Leeren“ für Papierkorb und Spam, Bilder in HTML-Mails. Die Anhangliste ohne eingebettete Bilder gilt schon (gemeinsamer Kern).
 - Signatur: Der Inhaber beschafft Apple Developer ID und Windows-Zertifikat (zugesagt am 31.12.2026). Schritte und Geheimnisse: `docs/signatur.md`. Bis dahin warnen beide Systeme beim ersten Start.
 - Tests und Paketbau laufen im CI auf macOS und Windows. Dort von Hand ungeprüft: Installation, Schlüsselbund, Systemmeldungen, Update-Ablauf. Liste in `docs/sicherheit.md`.
 - Gemeinsame Releases: Android sucht in `releases/latest` eine `.apk`, Desktop eine `.dmg` oder `.msi`. Ein Release braucht alle Pakete und eine gemeinsame Versionsnummer.

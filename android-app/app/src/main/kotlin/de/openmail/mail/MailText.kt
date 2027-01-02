@@ -341,12 +341,70 @@ fun isHeadingBlock(block: TextBlock): Boolean {
 /** Die Richtlinie sperrt alles außer Inline-Stilen und eingebetteten Bildern (`data:`). Kein Skript, kein Netz, kein Formular. */
 const val SAFE_HTML_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'"
 
+/** Wie [SAFE_HTML_CSP], zusätzlich Bilder über HTTPS. Nur nach Tipp des Nutzers auf „Bilder laden“, nur für diese Mail. */
+const val SAFE_HTML_CSP_IMAGES = "default-src 'none'; style-src 'unsafe-inline'; img-src data: https:; base-uri 'none'; form-action 'none'"
+
+/** Grenzen für eingebettete Bilder: je Bild, je Mail zusammen, Anzahl. Was darüber liegt, bleibt leer. */
+const val INLINE_IMAGE_MAX_BYTES = 3L * 1024 * 1024
+const val INLINE_IMAGES_TOTAL_BYTES = 10L * 1024 * 1024
+const val INLINE_IMAGES_MAX_COUNT = 30
+
+/** Bildtypen, die als `data:`-Adresse in die Ansicht dürfen. Kein SVG: das kann Skripte und Nachladen enthalten. */
+private val INLINE_IMAGE_TYPES = setOf("image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp")
+
+fun isInlineImageType(type: String): Boolean = type.trim().lowercase() in INLINE_IMAGE_TYPES
+
+private val CID_REF = Regex("""cid:([^"'\s>)]+)""", RegexOption.IGNORE_CASE)
+
+private fun cleanCid(cid: String): String = cid.trim().removePrefix("<").removeSuffix(">")
+
+/** Alle `cid:`-Verweise im HTML (ohne `cid:`, ohne spitze Klammern). */
+fun referencedCids(html: String?): Set<String> =
+    if (html == null) emptySet() else CID_REF.findAll(html).map { cleanCid(it.groupValues[1]) }.toSet()
+
+class MailParts(val attachments: List<Attachment>, val inline: List<InlineImage>)
+
+/**
+ * Trennt die Teile einer Mail in echte Anhänge und eingebettete Bilder. Eingebettet ist ein Teil nur, wenn die Mail
+ * einen HTML-Teil hat, der Teil ein Bild mit Content-ID ist und das HTML ihn zeigt oder er als „inline“ markiert ist.
+ * Alles andere bleibt Anhang: lieber ein Bild zu viel in der Liste als ein Anhang, den niemand sieht.
+ */
+fun splitParts(parts: List<BodyPart>, html: String?): MailParts {
+    val shown = referencedCids(html)
+    val attachments = mutableListOf<Attachment>()
+    val inline = mutableListOf<InlineImage>()
+    for (p in parts) {
+        val cid = p.cid?.let(::cleanCid)?.takeIf { it.isNotEmpty() }
+        val embedded = html != null && cid != null && p.type.trim().lowercase().startsWith("image/") &&
+            (cid in shown || p.disposition?.trim()?.lowercase() == "inline")
+        if (embedded) inline += InlineImage(cid!!, p.blobId, p.type, p.size)
+        else attachments += Attachment(p.blobId, p.name ?: "anhang", p.type, p.size)
+    }
+    return MailParts(attachments, inline)
+}
+
+/**
+ * Ersetzt `cid:`-Verweise durch die geladenen Bilder ([data]: Content-ID zu fertiger `data:`-Adresse).
+ * Unbekannte Verweise bleiben stehen und zeigen dann nichts.
+ */
+fun embedInlineImages(html: String, data: Map<String, String>): String =
+    if (data.isEmpty()) html else CID_REF.replace(html) { m -> data[cleanCid(m.groupValues[1])] ?: m.value }
+
+private val REMOTE_IMAGE = Regex(
+    """<img\b[^>]*\ssrc\s*=\s*["']?\s*https?:|\sbackground\s*=\s*["']?\s*https?:|url\(\s*["']?\s*https?:""",
+    RegexOption.IGNORE_CASE,
+)
+
+/** Die Mail will Bilder aus dem Internet laden. Dann zeigt die Oberfläche den Hinweis mit „Bilder laden“. */
+fun hasRemoteImages(html: String?): Boolean = html != null && REMOTE_IMAGE.containsMatchIn(html)
+
 /**
  * Rahmen für eine HTML-Mail in der gehärteten Ansicht: Richtlinie zuerst, dann ein lesbares Grund-Layout.
  * [dark] erzwingt helle Schrift auf durchsichtigem Grund, weil Mails ihre Farben oft fest vorgeben.
  * Der Rahmen schützt nicht allein: JavaScript und Netzzugriff schaltet die Ansicht selbst ab.
+ * [remoteImages] erlaubt zusätzlich Bilder über HTTPS (nur nach Tipp des Nutzers). Skripte, Schriften, Rahmen bleiben gesperrt.
  */
-fun safeHtmlDocument(html: String, dark: Boolean): String {
+fun safeHtmlDocument(html: String, dark: Boolean, remoteImages: Boolean = false): String {
     val text = if (dark) "#E6E1E5" else "#1C1B1F"
     val link = if (dark) "#D0BCFF" else "#6750A4"
     val line = if (dark) "#49454F" else "#CAC4D0"
@@ -358,7 +416,8 @@ fun safeHtmlDocument(html: String, dark: Boolean): String {
         "*{color:$text!important;background-color:transparent!important;background-image:none!important;border-color:$line!important}" +
             "a,a *{color:$link!important}"
     return "<!DOCTYPE html><html><head><meta charset=\"utf-8\">" +
-        "<meta http-equiv=\"Content-Security-Policy\" content=\"$SAFE_HTML_CSP\">" +
+        "<meta http-equiv=\"Content-Security-Policy\" content=\"${if (remoteImages) SAFE_HTML_CSP_IMAGES else SAFE_HTML_CSP}\">" +
+        "<meta name=\"referrer\" content=\"no-referrer\">" +
         "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
         "<style>$base$force</style></head><body>$html</body></html>"
 }

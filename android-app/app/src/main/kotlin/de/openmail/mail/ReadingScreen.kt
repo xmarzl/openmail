@@ -7,6 +7,9 @@ import android.os.Build
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebResourceRequest
+import android.webkit.CookieManager
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.animation.core.animateFloatAsState
@@ -137,7 +140,10 @@ fun ReadingScreen(state: UiState, vm: MailViewModel, modifier: Modifier) {
                 val view = chooseBodyView(d.text, d.html, r.showText)
                 when (view) {
                     BodyView.TEXT -> MailBody(d.text.orEmpty(), r.expandedQuotes, vm::toggleQuote, vm::requestLink)
-                    BodyView.HTML -> SafeHtml(d.html.orEmpty(), vm::requestLink)
+                    BodyView.HTML -> {
+                        if (!r.remoteImages && hasRemoteImages(d.html)) RemoteImagesHint(vm::loadRemoteImages)
+                        SafeHtml(embedInlineImages(d.html.orEmpty(), r.inlineData), vm::requestLink, r.remoteImages)
+                    }
                     BodyView.EMPTY -> Text("(kein Text)", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (hasBothBodies(d.text, d.html)) {
@@ -376,19 +382,38 @@ private fun BoxScope.LinkSheet(url: String, onOpen: () -> Unit, onCopy: () -> Un
 
 // --- HTML-Mail ----------------------------------------------------------------------------------------------------
 
+/** Adressarten, die die HTML-Ansicht nie abruft. HTTPS ist nur für Bilder nach „Bilder laden“ offen. */
+private val BLOCKED_SCHEMES = setOf("http", "ws", "wss", "ftp", "file", "content")
+
+/** Hinweis über einer Mail mit Bildern aus dem Internet. Erst der Tipp auf „Bilder laden“ erlaubt sie, nur für diese Mail. */
+@Composable
+private fun RemoteImagesHint(onLoad: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
+            Text(
+                "Bilder aus dem Internet sind blockiert. Beim Laden erfährt der Absender, dass und wann die Mail geöffnet wurde.",
+                color = MaterialTheme.colorScheme.onSecondaryContainer, style = MaterialTheme.typography.bodyMedium,
+            )
+            TextButton(onClick = onLoad, modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp)) { Text("Bilder laden") }
+        }
+    }
+}
+
 /**
- * HTML-Mail ohne JavaScript und ohne Netzzugriff. Remote-Bilder werden nicht geladen (Tracking-Pixel).
+ * HTML-Mail ohne JavaScript. Ohne [remoteImages] auch ohne Netzzugriff: Bilder aus dem Internet bleiben weg (Tracking-Pixel).
+ * Mit [remoteImages] (Tipp des Nutzers, nur diese Mail) lädt die Ansicht Bilder über HTTPS, sonst weiterhin nichts:
+ * keine Skripte, Schriften, Rahmen, kein HTTP, keine Cookies.
  * Zusätzlich sperrt eine Richtlinie alles außer Inline-Stilen ([safeHtmlDocument]).
  * Links öffnet die Ansicht nie selbst: Ein Tipp meldet nur das Ziel an [onLink], die App fragt dann nach.
  * Die Höhe folgt dem Inhalt, gescrollt wird mit der ganzen Nachricht.
  */
 @Composable
-fun SafeHtml(html: String, onLink: (String) -> Unit) {
+fun SafeHtml(html: String, onLink: (String) -> Unit, remoteImages: Boolean = false) {
     val dark = isSystemInDarkTheme()
     val link by rememberUpdatedState(onLink)
     val fontScale = LocalDensity.current.fontScale
-    val page = remember(html, dark) { safeHtmlDocument(html, dark) }
-    key(page) {
+    val page = remember(html, dark, remoteImages) { safeHtmlDocument(html, dark, remoteImages) }
+    key(page, remoteImages) {
         AndroidView(
             modifier = Modifier.fillMaxWidth().heightIn(min = 80.dp),
             factory = { ctx ->
@@ -398,8 +423,11 @@ fun SafeHtml(html: String, onLink: (String) -> Unit) {
                     isVerticalScrollBarEnabled = false
                     overScrollMode = View.OVER_SCROLL_NEVER
                     settings.javaScriptEnabled = false
-                    settings.blockNetworkLoads = true
-                    settings.blockNetworkImage = true
+                    settings.blockNetworkLoads = !remoteImages
+                    settings.blockNetworkImage = !remoteImages
+                    settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                    CookieManager.getInstance().setAcceptCookie(false)
+                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
                     settings.allowFileAccess = false
                     settings.allowContentAccess = false
                     settings.domStorageEnabled = false
@@ -408,6 +436,14 @@ fun SafeHtml(html: String, onLink: (String) -> Unit) {
                     settings.setSupportMultipleWindows(false)
                     settings.textZoom = (fontScale * 100).toInt().coerceIn(50, 300)
                     webViewClient = object : WebViewClient() {
+                        /** Zweite Sperre neben der Richtlinie: Aus dem Netz kommt höchstens ein Abruf per GET über HTTPS. */
+                        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                            val scheme = request.url.scheme?.lowercase()
+                            val image = remoteImages && scheme == "https" && request.method == "GET" && !request.isForMainFrame
+                            val blocked = scheme in BLOCKED_SCHEMES || (scheme == "https" && !image)
+                            return if (blocked) WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0))) else null
+                        }
+
                         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                             // Nie in der Ansicht laden. Nur ein echter Tipp meldet das Ziel, keine Weiterleitung der Mail.
                             if (request.hasGesture()) link(request.url.toString())

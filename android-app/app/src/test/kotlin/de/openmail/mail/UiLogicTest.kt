@@ -174,7 +174,7 @@ class UiLogicTest {
     }
 
     @Test fun `Speicher ohne Grenze oder ohne Angabe`() {
-        assertEquals("Speicherplatz: Der Server meldet kein Limit.", formatQuota(null).text)
+        assertEquals("Für dieses Postfach ist kein Limit eingestellt. Der Platz endet erst, wenn die Festplatte des Servers voll ist.", formatQuota(null).text)
         assertNull(formatQuota(null).fraction)
         val unlimited = formatQuota(QuotaInfo(2048, null))
         assertEquals("2 KB belegt", unlimited.text)
@@ -281,5 +281,16 @@ class UiLogicTest {
         assertEquals("an mich, Anna", recipientSummary(listOf(anna, me), emptyList(), "ich@example.test"))
         assertEquals("an mich, Anna und 1 weiteren", recipientSummary(listOf(anna, ben), listOf(me), "ich@example.test"))
         assertEquals("an Anna, ben@example.test und 2 weitere", recipientSummary(listOf(anna, ben), listOf(cara, me, anna), "x@example.test"))
+    }
+
+    @Test fun `nur Papierkorb und Spam lassen sich leeren`() {
+        fun box(role: String?) = Mailbox("m", "x", role, null, 3, 0, 0)
+        assertEquals(true, canEmpty(box("trash")))
+        assertEquals(true, canEmpty(box("junk")))
+        assertEquals(false, canEmpty(box("inbox")))
+        assertEquals(false, canEmpty(box(null)))
+        assertEquals(false, canEmpty(null))
+        assertEquals("Alle 3 Nachrichten in „Papierkorb“ endgültig löschen? Das lässt sich nicht rückgängig machen.", emptyQuestion(box("trash"), 3))
+        assertEquals("Die eine Nachricht in „Spam“ endgültig löschen? Das lässt sich nicht rückgängig machen.", emptyQuestion(box("junk"), 1))
     }
 }

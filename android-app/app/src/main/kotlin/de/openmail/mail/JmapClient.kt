@@ -141,6 +141,17 @@ class JmapClient(
         val htmlBody = o["htmlBody"]?.jsonArray?.firstOrNull()?.jsonObject
         val text = if (textBody?.str("type") == "text/plain") body("textBody") else null
         val html = if (htmlBody?.str("type") == "text/html") body("htmlBody") else null
+        val parts = splitParts(
+            (o["attachments"] as? JsonArray).orEmpty().mapNotNull {
+                val a = it.jsonObject
+                val blob = a.str("blobId") ?: return@mapNotNull null
+                BodyPart(
+                    blob, a.str("name"), a.str("type") ?: "application/octet-stream",
+                    (a["size"] as? JsonPrimitive)?.content?.toLongOrNull() ?: 0L, a.str("disposition"), a.str("cid"),
+                )
+            },
+            html,
+        )
         return EmailDetail(
             id = o.str("id").orEmpty(),
             subject = o.str("subject").orEmpty(),
@@ -155,11 +166,8 @@ class JmapClient(
             mailboxIds = (o["mailboxIds"] as? JsonObject)?.keys.orEmpty(),
             text = text,
             html = html,
-            attachments = (o["attachments"] as? JsonArray).orEmpty().mapNotNull {
-                val a = it.jsonObject
-                val blob = a.str("blobId") ?: return@mapNotNull null
-                Attachment(blob, a.str("name") ?: "anhang", a.str("type") ?: "application/octet-stream", (a["size"] as? JsonPrimitive)?.content?.toLongOrNull() ?: 0L)
-            },
+            attachments = parts.attachments,
+            inlineImages = parts.inline,
         )
     }
 
@@ -272,6 +280,43 @@ class JmapClient(
         val (destroy, move) = items.distinctBy { it.id }.partition { trashId == null || trashId in it.mailboxIds }
         val toTrash = buildJsonObject { putJsonObject("mailboxIds") { put(trashId.orEmpty(), true) } }
         emailSet(move.map { it.id to toTrash }, destroy.map { it.id })
+    }
+
+    /**
+     * Leert einen Ordner endgültig (Papierkorb, Spam). Mails, die nur dort liegen, werden gelöscht. Mails, die auch in
+     * einem anderen Ordner liegen, verlieren nur diesen Ordner. Arbeitet in Blöcken, bis der Ordner leer ist.
+     * Liefert die Zahl der bearbeiteten Mails. Bei Teilfehlern wirft es [ServerException].
+     */
+    suspend fun emptyMailbox(mailboxId: String): Int {
+        val s = session()
+        val block = (s.maxObjectsInSet ?: DEFAULT_MAX_OBJECTS_IN_SET).coerceIn(1, 250)
+        val remove = buildJsonObject { put("mailboxIds/$mailboxId", JsonNull) }
+        var done = 0
+        repeat(MAX_EMPTY_ROUNDS) {
+            val r = call(listOf(CORE, MAIL), listOf(
+                "Email/query" to buildJsonObject {
+                    put("accountId", s.acct())
+                    putJsonObject("filter") { put("inMailbox", mailboxId) }
+                    put("position", 0)
+                    put("limit", block)
+                },
+                "Email/get" to buildJsonObject {
+                    put("accountId", s.acct())
+                    putJsonObject("#ids") { put("resultOf", "c0"); put("name", "Email/query"); put("path", "/ids") }
+                    putJsonArray("properties") { add(JsonPrimitive("id")); add(JsonPrimitive("mailboxIds")) }
+                },
+            ))
+            val mails = r[1].args.arr("list").mapNotNull { e ->
+                val o = e.jsonObject
+                val id = o.str("id") ?: return@mapNotNull null
+                id to (o["mailboxIds"] as? JsonObject)?.keys.orEmpty()
+            }
+            if (mails.isEmpty()) return done
+            val (only, shared) = mails.partition { (_, boxes) -> boxes.all { it == mailboxId } }
+            emailSet(shared.map { it.first to remove }, only.map { it.first })
+            done += mails.size
+        }
+        return done
     }
 
     /** „Rückgängig“: setzt die Postfächer jeder Mail auf die ursprünglichen ([EmailSummary.mailboxIds]). */
@@ -406,6 +451,37 @@ class JmapClient(
                     target.delete()
                     throw e
                 }
+            }
+        }
+    }
+
+    /**
+     * Lädt einen kleinen Blob in den Speicher (eingebettete Bilder). Mehr als [maxBytes] bricht ab.
+     * Geht nur an den eigenen Mailserver, mit Anmeldung, nie an fremde Adressen.
+     */
+    suspend fun downloadBytes(blobId: String, type: String, maxBytes: Long): ByteArray {
+        val s = session()
+        val raw = s.downloadUrl
+            .replace("{accountId}", enc(s.acct()))
+            .replace("{blobId}", enc(blobId))
+            .replace("{name}", "bild")
+            .replace("{type}", enc(type))
+        val url = policy.adopt(raw, base)
+        return authed({ Request.Builder().url(url).get() }) { r ->
+            if (r.code != 200) throw ServerException("Download fehlgeschlagen (HTTP ${r.code})")
+            val body = r.body ?: throw ServerException("Download ohne Inhalt")
+            withContext(Dispatchers.IO) {
+                val out = java.io.ByteArrayOutputStream()
+                body.byteStream().use { input ->
+                    val buf = ByteArray(16 * 1024)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        if (out.size() + n > maxBytes) throw ServerException("Bild zu groß")
+                        out.write(buf, 0, n)
+                    }
+                }
+                out.toByteArray()
             }
         }
     }
@@ -560,6 +636,8 @@ class JmapClient(
         const val DEFAULT_MAX_OBJECTS_IN_SET = 100
         private val SUMMARY_PROPERTIES = listOf("id", "subject", "from", "receivedAt", "preview", "keywords", "hasAttachment", "mailboxIds")
         const val MAX_BODY_BYTES = 512 * 1024
+        /** Obergrenze der Runden beim Leeren eines Ordners, damit ein störrischer Server keine Endlosschleife auslöst. */
+        const val MAX_EMPTY_ROUNDS = 400
         const val MAX_DOWNLOAD_BYTES = 50L * 1024 * 1024
     }
 }

@@ -55,6 +55,10 @@ data class ReadingUi(
     val recipientsOpen: Boolean = false,
     /** Angetippter Link. Die Oberfläche zeigt das vollständige Ziel und öffnet erst nach Bestätigung. */
     val pendingLink: String? = null,
+    /** Der Nutzer hat für diese Mail „Bilder laden“ getippt: Bilder aus dem Internet (nur HTTPS) sind erlaubt. */
+    val remoteImages: Boolean = false,
+    /** Geladene eingebettete Bilder dieser Mail: Content-ID zu `data:`-Adresse. Kommen vom eigenen Mailserver. */
+    val inlineData: Map<String, String> = emptyMap(),
 )
 
 data class LoginState(
@@ -97,6 +101,8 @@ data class UiState(
     val mailHost: String = "",
     val issuerHost: String = "",
     val detail: EmailDetail? = null,
+    /** Ordner, für den gerade die Rückfrage „endgültig löschen?“ offen ist. */
+    val confirmEmptyBoxId: String? = null,
     val reading: ReadingUi = ReadingUi(),
     val busy: Boolean = false,
     val error: String? = null,
@@ -409,6 +415,7 @@ class MailViewModel(app: Application) : AndroidViewModel(app) {
             val client = jmap ?: return@op
             val d = client.email(summary.id)
             _state.update { it.copy(detail = d) }
+            loadInlineImages(client, d)
             if (!d.seen) {
                 client.setSeen(d.id, true)
                 _state.update { s ->
@@ -442,6 +449,35 @@ class MailViewModel(app: Application) : AndroidViewModel(app) {
     private fun reading(change: (ReadingUi) -> ReadingUi) = _state.update { it.copy(reading = change(it.reading)) }
 
     fun toggleHtml() = reading { it.copy(showText = !it.showText) }
+
+    /** Tipp auf „Bilder laden“: gilt nur für die offene Mail, die nächste Mail startet wieder ohne. */
+    fun loadRemoteImages() = reading { it.copy(remoteImages = true) }
+
+    /**
+     * Holt die eingebetteten Bilder der Mail vom eigenen Mailserver und gibt sie als `data:`-Adressen an die Ansicht.
+     * Läuft neben dem Öffnen her. Ein Fehler lässt nur das Bild leer, die Mail bleibt lesbar.
+     */
+    private fun loadInlineImages(client: JmapClient, d: EmailDetail) {
+        val wanted = d.inlineImages.filter { isInlineImageType(it.type) && it.size <= INLINE_IMAGE_MAX_BYTES }.take(INLINE_IMAGES_MAX_COUNT)
+        if (d.html == null || wanted.isEmpty()) return
+        viewModelScope.launch {
+            var total = 0L
+            for (image in wanted) {
+                if (_state.value.detail?.id != d.id) return@launch
+                val bytes = try {
+                    client.downloadBytes(image.blobId, image.type, INLINE_IMAGE_MAX_BYTES)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    continue
+                }
+                total += bytes.size
+                if (total > INLINE_IMAGES_TOTAL_BYTES) return@launch
+                val uri = "data:${image.type.trim().lowercase()};base64," + java.util.Base64.getEncoder().encodeToString(bytes)
+                _state.update { s -> if (s.detail?.id == d.id) s.copy(reading = s.reading.copy(inlineData = s.reading.inlineData + (image.cid to uri))) else s }
+            }
+        }
+    }
     fun toggleRecipients() = reading { it.copy(recipientsOpen = !it.recipientsOpen) }
     fun toggleQuote(index: Int) = reading {
         it.copy(expandedQuotes = if (index in it.expandedQuotes) it.expandedQuotes - index else it.expandedQuotes + index)
@@ -527,6 +563,33 @@ class MailViewModel(app: Application) : AndroidViewModel(app) {
                     _state.update { it.copy(messages = reinsertRows(before, it.messages, items), total = it.total + items.size) }
                 }
                 fail(message(e))
+            }
+        }
+    }
+
+    /** „Leeren“ im Papierkorb oder Spam: erst die Rückfrage zeigen. */
+    fun askEmptyBox() {
+        val box = _state.value.currentBox ?: return
+        if (canEmpty(box)) _state.update { it.copy(confirmEmptyBoxId = box.id) }
+    }
+
+    fun cancelEmptyBox() = _state.update { it.copy(confirmEmptyBoxId = null) }
+
+    /** Nach der Bestätigung: Ordner am Server endgültig leeren. Kein „Rückgängig“. */
+    fun emptyBox() {
+        val box = _state.value.currentBox ?: return
+        if (!canEmpty(box) || _state.value.confirmEmptyBoxId != box.id) return
+        _state.update { it.copy(confirmEmptyBoxId = null) }
+        lastDeleted = null
+        _events.tryEmit(UiEvent.DismissUndo)
+        op {
+            val client = jmap ?: return@op
+            try {
+                val count = client.emptyMailbox(box.id)
+                _state.update { it.copy(info = if (count == 1) "1 Nachricht endgültig gelöscht" else "$count Nachrichten endgültig gelöscht") }
+            } finally {
+                loadMessages()
+                refreshBoxCounts()
             }
         }
     }

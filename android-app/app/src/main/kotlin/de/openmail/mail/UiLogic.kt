@@ -14,6 +14,15 @@ import java.util.Locale
 // --- Ordner ---------------------------------------------------------------------------------------------------
 
 /** Anzeigename eines Ordners: bekannte Rollen deutsch, sonst der Name vom Server. */
+/** Nur Papierkorb und Spam lassen sich als Ganzes leeren. */
+fun canEmpty(box: Mailbox?): Boolean = box != null && (box.role == "trash" || box.role == "junk")
+
+/** Rückfrage vor dem Leeren. Nennt Ordner und Anzahl und sagt klar, dass es kein Zurück gibt. */
+fun emptyQuestion(box: Mailbox, total: Int): String {
+    val what = if (total == 1) "Die eine Nachricht" else "Alle $total Nachrichten"
+    return "$what in „${roleName(box)}“ endgültig löschen? Das lässt sich nicht rückgängig machen."
+}
+
 fun roleName(box: Mailbox): String = when (box.role) {
     "inbox" -> "Posteingang"
     "drafts" -> "Entwürfe"
@@ -173,7 +182,7 @@ fun formatQuotaBytes(bytes: Long): String {
 }
 
 fun formatQuota(info: QuotaInfo?): QuotaText {
-    if (info == null) return QuotaText("Speicherplatz: Der Server meldet kein Limit.", null, null, false)
+    if (info == null) return QuotaText("Für dieses Postfach ist kein Limit eingestellt. Der Platz endet erst, wenn die Festplatte des Servers voll ist.", null, null, false)
     val limit = info.limitBytes
     if (limit == null || limit <= 0) return QuotaText("${formatQuotaBytes(info.usedBytes)} belegt", null, null, false)
     val percent = Math.round(info.usedBytes.coerceAtLeast(0).toDouble() * 100.0 / limit).toInt()

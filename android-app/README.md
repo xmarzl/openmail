@@ -45,9 +45,16 @@ Stand 30.12.2026. Gebaut und per Unit-Test geprüft. Auf Emulator und Gerät ung
 - Start der Prüfung: nach der Anmeldung und beim App-Start mit gespeicherter Sitzung (wenn der Schalter an ist). `MailSync.onLogout` läuft beim Abmelden und bei Sperre durch den Server. Ein Tipp auf die Meldung öffnet die App (`singleTop`, `onNewIntent` aktualisiert die Liste).
 - Bausteine: `AppSettings` (Schalter, Abstand), `NewMailDetector` (gemerkte Mail-IDs), `Notifications`, `MailSyncWorker`, `MailSync` (`schedule`, `cancel`, `runNow`, `onLogout`). Beim Abmelden `MailSync.onLogout` aufrufen.
 
+## Bilder, Anhänge, Ordner leeren (02.01.2027, Wunsch des Inhabers)
+- Eingebettete Bilder (`cid:`) lädt die App vom eigenen Mailserver und setzt sie als `data:`-Adresse in die HTML-Ansicht (`splitParts`, `embedInlineImages`, `MailViewModel.loadInlineImages`). Grenzen: 3 MB je Bild, 10 MB und 30 Bilder je Mail, kein SVG.
+- Bilder aus dem Internet bleiben gesperrt, bis der Nutzer im Hinweis über der Mail „Bilder laden“ tippt. Das gilt nur für die offene Mail. Dann erlaubt die Ansicht Bilder über HTTPS (`SAFE_HTML_CSP_IMAGES`), sonst weiter nichts: kein JavaScript, kein HTTP, keine Schriften oder Rahmen, keine Cookies, kein Referrer.
+- Die Anhangliste zeigt nur echte Anhänge. Eingebettete Bilder (Bild mit Content-ID, im HTML gezeigt oder als „inline“ markiert) stehen in `EmailDetail.inlineImages`.
+- Papierkorb und Spam haben „Leeren“ mit Rückfrage in der App (`emptyMailbox`). Endgültig, ohne „Rückgängig“. Mails, die auch in einem anderen Ordner liegen, verlieren nur diesen Ordner.
+- Auf einem Gerät ungeprüft. Desktop und iOS: Die Anhangliste gilt am Rechner schon (gemeinsamer Kern). Bilder und „Leeren“ fehlen dort noch.
+
 ## Speicheranzeige
 `JmapClient.quota()` fragt `Quota/get` (RFC 9425, Typ `octets`, Eintrag für das Konto) und liefert belegte Bytes und die Grenze, oder `null`.
-Dev-Instanz (Stalwart, 17.12.2026): Die Sitzung bietet `urn:ietf:params:jmap:quota` an (ja). `Quota/get` liefert dort aber eine leere Liste, weil für das Testkonto kein Kontingent gesetzt ist. Ergebnis: `null`, die Oberfläche zeigt dann „Speicherplatz: Der Server meldet kein Limit.“.
+Dev-Instanz (Stalwart, 17.12.2026): Die Sitzung bietet `urn:ietf:params:jmap:quota` an (ja). `Quota/get` liefert dort aber eine leere Liste, weil für das Testkonto kein Kontingent gesetzt ist. Ergebnis: `null`, die Oberfläche zeigt dann „Für dieses Postfach ist kein Limit eingestellt. Der Platz endet erst, wenn die Festplatte des Servers voll ist.“ (Text geändert am 02.01.2027 auf Wunsch des Inhabers: „kein Limit“ war irreführend). Eine echte Zahl zeigt die App erst, wenn am Server ein Kontingent für das Postfach gesetzt ist.
 Die Einstellungen zeigen den Speicher des Hauptkontos (eigener Client ohne Kontowahl, damit das aktive Konto nie umgestellt wird). Text und Balken kommen aus `formatQuota` (Balken wird ab 90 Prozent rot). Mit gesetztem Kontingent noch nicht gegen den echten Server geprüft (nur Mock-Tests).
 
 ## Entscheidungen

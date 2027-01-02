@@ -262,4 +262,15 @@ class JmapClientTest {
         val e = runCatching { client().download(Attachment("b1", "x", "text/plain", 1), f) }.exceptionOrNull()
         assertTrue(e is ServerException)
     }
+
+    @Test fun `eingebettete Bilder stehen nicht in der Anhangliste`() = runTest {
+        api("Email/get" to """{"list":[{"id":"e1","subject":"S","keywords":{},"mailboxIds":{},
+            "textBody":[{"partId":"2","type":"text/html"}],"htmlBody":[{"partId":"2","type":"text/html"}],
+            "bodyValues":{"2":{"value":"<img src=\"cid:logo@x\">"}},
+            "attachments":[{"blobId":"b1","name":"logo.png","type":"image/png","size":10,"disposition":"inline","cid":"logo@x"},
+                           {"blobId":"b2","name":"a.pdf","type":"application/pdf","size":20,"disposition":"attachment","cid":null}]}]}""")
+        val d = client().email("e1")
+        assertEquals(listOf(Attachment("b2", "a.pdf", "application/pdf", 20)), d.attachments)
+        assertEquals(listOf(InlineImage("logo@x", "b1", "image/png", 10)), d.inlineImages)
+    }
 }

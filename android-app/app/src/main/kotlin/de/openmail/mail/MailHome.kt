@@ -249,8 +249,22 @@ fun MailHome(state: UiState, vm: MailViewModel, onMenu: () -> Unit, modifier: Mo
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(roleName(box), style = MaterialTheme.typography.titleMedium)
-                        if (box.unread > 0) {
-                            Text("${box.unread} ungelesen", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (box.unread > 0) {
+                                Text("${box.unread} ungelesen", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                            }
+                            if (canEmpty(box) && state.messages.isNotEmpty() && !selection.active) {
+                                TextButton(onClick = vm::askEmptyBox, enabled = !state.busy) { Text("Leeren", color = MaterialTheme.colorScheme.error) }
+                            }
+                        }
+                    }
+                    if (state.confirmEmptyBoxId == box.id) {
+                        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.errorContainer).padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
+                            Text(emptyQuestion(box, maxOf(state.total, state.messages.size)), color = MaterialTheme.colorScheme.onErrorContainer)
+                            Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(onClick = vm::cancelEmptyBox, modifier = Modifier.heightIn(min = 48.dp)) { Text("Abbrechen") }
+                                TextButton(onClick = vm::emptyBox, modifier = Modifier.heightIn(min = 48.dp)) { Text("Endgültig löschen", color = MaterialTheme.colorScheme.error) }
+                            }
                         }
                     }
                     HorizontalDivider()

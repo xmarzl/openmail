@@ -186,7 +186,7 @@ final class UiLogicTests: XCTestCase {
     }
 
     func test_speicherOhneGrenzeOderOhneAngabe() {
-        XCTAssertEqual("Speicherplatz: Der Server meldet kein Limit.", formatQuota(nil).text)
+        XCTAssertEqual("Für dieses Postfach ist kein Limit eingestellt. Der Platz endet erst, wenn die Festplatte des Servers voll ist.", formatQuota(nil).text)
         XCTAssertNil(formatQuota(nil).fraction)
         let unlimited = formatQuota(QuotaInfo(usedBytes: 2048, limitBytes: nil))
         XCTAssertEqual("2 KB belegt", unlimited.text)

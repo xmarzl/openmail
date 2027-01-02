@@ -30,6 +30,12 @@ data class EmailPage(val items: List<EmailSummary>, val total: Int, val position
 
 data class Attachment(val blobId: String, val name: String, val type: String, val size: Long)
 
+/** Bild, das im HTML-Teil der Mail per `cid:` eingebettet ist. Kein Anhang. [cid] ohne spitze Klammern. */
+data class InlineImage(val cid: String, val blobId: String, val type: String, val size: Long)
+
+/** Rohdaten eines Mail-Teils aus der Liste `attachments` des Servers, vor der Trennung in Anhang und eingebettetes Bild. */
+data class BodyPart(val blobId: String, val name: String?, val type: String, val size: Long, val disposition: String?, val cid: String?)
+
 data class EmailDetail(
     val id: String,
     val subject: String,
@@ -46,7 +52,9 @@ data class EmailDetail(
     val text: String?,
     /** HTML-Teil, falls die Mail einen hat. Wird nur ohne JavaScript und ohne Netzzugriff angezeigt. */
     val html: String?,
+    /** Nur echte Anhänge. Eingebettete Bilder stehen in [inlineImages]. */
     val attachments: List<Attachment>,
+    val inlineImages: List<InlineImage> = emptyList(),
 )
 
 data class OutgoingMail(
