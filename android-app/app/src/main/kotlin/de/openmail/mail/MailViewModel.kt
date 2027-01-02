@@ -38,6 +38,8 @@ data class SettingsUi(
     val permissionDenied: Boolean = false,
     /** Android nimmt die App vom Akku-Sparen aus. Ohne das verschiebt Android die Hintergrundprüfung oft um Stunden. */
     val batteryUnrestricted: Boolean = true,
+    /** Farbschema: „system“, „light“ oder „dark“ ([AppSettings.theme]). */
+    val theme: String = AppSettings.THEME_SYSTEM,
     /** Automatisch nach Updates suchen (täglich im Hintergrund und beim App-Start). */
     val autoUpdateCheck: Boolean = true,
     /** Gefundene Updates automatisch laden und installieren. */
@@ -132,7 +134,7 @@ class MailViewModel(app: Application) : AndroidViewModel(app) {
     private val policy = container.policy
     private val settings = container.settings
 
-    private val _state = MutableStateFlow(UiState(login = storedLoginState()))
+    private val _state = MutableStateFlow(UiState(login = storedLoginState(), settings = SettingsUi(theme = settings.theme)))
     val state: StateFlow<UiState> = _state.asStateFlow()
     private val _events = MutableSharedFlow<UiEvent>(extraBufferCapacity = 8)
     val events: SharedFlow<UiEvent> = _events
@@ -745,6 +747,7 @@ class MailViewModel(app: Application) : AndroidViewModel(app) {
                     intervalMinutes = settings.syncIntervalMinutes,
                     permissionDenied = it.settings.permissionDenied && !Notifications.canNotify(app),
                     batteryUnrestricted = Notifications.batteryUnrestricted(app),
+                    theme = settings.theme,
                     autoUpdateCheck = settings.autoUpdateCheck,
                     autoUpdateInstall = settings.autoUpdateInstall,
                     installSupport = autoInstallSupport(
@@ -810,6 +813,12 @@ class MailViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // --- Updates ---------------------------------------------------------------------------------------------
+
+    /** Farbschema wählen. Gilt sofort und bleibt gespeichert. */
+    fun setTheme(theme: String) {
+        settings.theme = theme
+        _state.update { it.copy(settings = it.settings.copy(theme = settings.theme)) }
+    }
 
     /** Schalter „Automatisch nach Updates suchen“. Aus: keine Suche im Hintergrund und keine beim Start. */
     fun setAutoUpdateCheck(on: Boolean) {

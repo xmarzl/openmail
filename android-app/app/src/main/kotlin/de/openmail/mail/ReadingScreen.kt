@@ -409,7 +409,7 @@ private fun RemoteImagesHint(onLoad: () -> Unit) {
  */
 @Composable
 fun SafeHtml(html: String, onLink: (String) -> Unit, remoteImages: Boolean = false) {
-    val dark = isSystemInDarkTheme()
+    val dark = LocalDarkTheme.current
     val link by rememberUpdatedState(onLink)
     val fontScale = LocalDensity.current.fontScale
     val page = remember(html, dark, remoteImages) { safeHtmlDocument(html, dark, remoteImages) }

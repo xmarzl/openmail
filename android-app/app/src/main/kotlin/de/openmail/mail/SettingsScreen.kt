@@ -121,6 +121,15 @@ fun SettingsScreen(state: UiState, vm: MailViewModel, onToggleNotifications: (Bo
                 }
             }
 
+            SettingsCard("Darstellung") {
+                Text("Farbschema", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 48.dp)) {
+                    AppSettings.THEMES.forEach { (value, label) ->
+                        FilterChip(selected = s.theme == value, onClick = { vm.setTheme(value) }, label = { Text(label) })
+                    }
+                }
+            }
+
             SettingsCard("Speicher") {
                 // Speicher des Hauptkontos.
                 val q = formatQuota(state.quota)

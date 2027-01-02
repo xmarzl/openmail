@@ -38,11 +38,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.core.view.WindowCompat
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.padding
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
+/** Das in der App gewählte Schema (hell oder dunkel). Ansichten außerhalb von Compose (HTML-Mail) richten sich danach. */
+val LocalDarkTheme = staticCompositionLocalOf { false }
 
 class MainActivity : ComponentActivity() {
     private val vm: MailViewModel by viewModels()
@@ -57,8 +63,14 @@ class MainActivity : ComponentActivity() {
         // Keine Bildschirmfotos, Bildschirmaufnahmen oder Vorschau in der Übersicht der letzten Apps.
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         setContent {
-            MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
-                App(vm, ::toggleNotifications)
+            val state by vm.state.collectAsStateWithLifecycle()
+            val dark = AppSettings.useDark(state.settings.theme, isSystemInDarkTheme())
+            // Symbole der Statusleiste passend zum gewählten Schema, nicht zu dem des Geräts.
+            LaunchedEffect(dark) { WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = !dark }
+            CompositionLocalProvider(LocalDarkTheme provides dark) {
+                MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
+                    App(vm, ::toggleNotifications)
+                }
             }
         }
         if (savedInstanceState == null) handleOpen(intent)

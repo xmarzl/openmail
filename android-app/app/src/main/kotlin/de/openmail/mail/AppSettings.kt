@@ -21,6 +21,11 @@ class AppSettings(private val prefs: SharedPreferences) {
         get() = normalizeInterval(prefs.getInt(K_INTERVAL, DEFAULT_INTERVAL))
         set(value) { prefs.edit().putInt(K_INTERVAL, normalizeInterval(value)).apply() }
 
+    /** Farbschema: „system“ (wie das Gerät), „light“ oder „dark“. Unbekannte Werte gelten als „system“. */
+    var theme: String
+        get() = normalizeTheme(prefs.getString(K_THEME, THEME_SYSTEM))
+        set(value) { prefs.edit().putString(K_THEME, normalizeTheme(value)).apply() }
+
     /** Automatisch nach Updates suchen (höchstens täglich im Hintergrund und beim App-Start). Vorgabe: an. */
     var autoUpdateCheck: Boolean
         get() = prefs.getBoolean(K_UPDATE_CHECK, true)
@@ -68,6 +73,22 @@ class AppSettings(private val prefs: SharedPreferences) {
         const val DEFAULT_INTERVAL = 15
         /** 15 Minuten ist das Minimum von WorkManager. */
         val ALLOWED_INTERVALS = listOf(15, 30, 60)
+        const val THEME_SYSTEM = "system"
+        const val THEME_LIGHT = "light"
+        const val THEME_DARK = "dark"
+        /** Reihenfolge und Beschriftung der Auswahl in den Einstellungen. */
+        val THEMES = listOf(THEME_SYSTEM to "Wie das Gerät", THEME_LIGHT to "Hell", THEME_DARK to "Dunkel")
+
+        fun normalizeTheme(value: String?): String = if (value == THEME_LIGHT || value == THEME_DARK) value else THEME_SYSTEM
+
+        /** Dunkel ja oder nein: die Wahl des Nutzers, bei „system“ die Einstellung des Geräts. */
+        fun useDark(theme: String, systemDark: Boolean): Boolean = when (normalizeTheme(theme)) {
+            THEME_DARK -> true
+            THEME_LIGHT -> false
+            else -> systemDark
+        }
+
+        private const val K_THEME = "theme"
         private const val K_NOTIFY = "notifications_enabled"
         private const val K_INTERVAL = "sync_interval_minutes"
         private const val K_UPDATE_CHECK = "auto_update_check"

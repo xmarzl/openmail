@@ -50,4 +50,17 @@ class AppSettingsTest {
         s.autoUpdateCheck = true
         assertEquals(true, AppSettings(prefs).autoUpdateInstall)
     }
+
+    @Test fun `Farbschema folgt dem Gerät, bis der Nutzer hell oder dunkel wählt`() {
+        val s = AppSettings(FakePrefs())
+        assertEquals("system", s.theme)
+        assertEquals(true, AppSettings.useDark(s.theme, systemDark = true))
+        assertEquals(false, AppSettings.useDark(s.theme, systemDark = false))
+        s.theme = "dark"
+        assertEquals(true, AppSettings.useDark(s.theme, systemDark = false))
+        s.theme = "light"
+        assertEquals(false, AppSettings.useDark(s.theme, systemDark = true))
+        s.theme = "bunt"
+        assertEquals("system", s.theme)
+    }
 }

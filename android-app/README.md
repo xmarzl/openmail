@@ -50,6 +50,7 @@ Stand 30.12.2026. Gebaut und per Unit-Test geprüft. Auf Emulator und Gerät ung
 - Bilder aus dem Internet bleiben gesperrt, bis der Nutzer im Hinweis über der Mail „Bilder laden“ tippt. Das gilt nur für die offene Mail. Dann erlaubt die Ansicht Bilder über HTTPS (`SAFE_HTML_CSP_IMAGES`), sonst weiter nichts: kein JavaScript, kein HTTP, keine Schriften oder Rahmen, keine Cookies, kein Referrer.
 - Die Anhangliste zeigt nur echte Anhänge. Eingebettete Bilder (Bild mit Content-ID, im HTML gezeigt oder als „inline“ markiert) stehen in `EmailDetail.inlineImages`.
 - Papierkorb und Spam haben „Leeren“ mit Rückfrage in der App (`emptyMailbox`). Endgültig, ohne „Rückgängig“. Mails, die auch in einem anderen Ordner liegen, verlieren nur diesen Ordner.
+- Farbschema in den Einstellungen unter „Darstellung“: „Wie das Gerät“ (Vorgabe), „Hell“, „Dunkel“ (`AppSettings.theme`). Gilt auch für die HTML-Ansicht.
 - Auf einem Gerät ungeprüft. Desktop und iOS: Die Anhangliste gilt am Rechner schon (gemeinsamer Kern). Bilder und „Leeren“ fehlen dort noch.
 
 ## Speicheranzeige
