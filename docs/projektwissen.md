@@ -66,6 +66,13 @@ Sammelt, was über das Projekt bekannt ist. Quellen: `apple-mail-bridge/docs/`.
 - iOS-App begonnen: `ios-app/` (Swift, SwiftUI, eigener Swift-Kern, der dem Kotlin-Kern folgt). Stand: 155 Kern-Tests, CI-Ablauf „iOS“ baut für den Simulator und macht Bildschirmfotos. Verteilung ohne App Store: TestFlight empfohlen (`ios-app/docs/verteilung.md`).
 - Die Bridge ist wieder aufgenommen: ein Quelltext für macOS und Windows in `apple-mail-bridge/`. `windows-mail-bridge/` ist nur Verweis.
 
+## Entschieden (02.01.2027, Inhaber)
+- `main` wird nach jedem geprüften Schritt ohne Rückfrage nachgezogen. Releases bleiben Entwürfe, veröffentlichen tut der Inhaber.
+- Android-Releases signiert der Release-Lauf bei GitHub mit einem neuen Schlüssel aus den GitHub-Secrets (ab 0.4.0). Der alte Schlüssel gilt nicht mehr.
+- Bilder aus dem Internet in HTML-Mails: nur nach „Bilder laden“, nur für die offene Mail, nur HTTPS. Eingebettete Bilder sofort.
+- Mail-Signatur liegt am Server (JMAP-Identität) und gilt für alle OpenMail-Apps des Postfachs. Roundcube bleibt getrennt.
+- Papierkorb und Spam lassen sich leeren. Farbschema wählbar (wie das Gerät, hell, dunkel).
+
 ## Offene Fragen
 - Desktop: Signatur für macOS und Windows, erster Start auf echten Geräten, gemeinsame Release-Nummern für Android und Desktop.
 - Bridge: lokales TLS (derzeit bewusst keines, Begründung in `apple-mail-bridge/docs/sicherheit-bridge.md`), Probe mit echten Mail-Programmen, Installationspaket und Signatur.
