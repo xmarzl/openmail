@@ -104,5 +104,28 @@ class ScreenshotTest {
         a.await("Neue Nachrichten") { it.unreadMails.isNotEmpty() && !it.unreadLoading }
         shot("11-neue-nachrichten", a)
         shot("12-kleines-fenster", a, width = 980, height = 600)
+
+        // Mail mit eingebettetem Bild und einem Bild aus dem Internet (Hinweis „Bilder laden“).
+        val img = java.awt.image.BufferedImage(320, 120, java.awt.image.BufferedImage.TYPE_INT_RGB)
+        img.createGraphics().apply { color = java.awt.Color(0x67, 0x50, 0xA4); fillRect(0, 0, 320, 120); color = java.awt.Color.WHITE; fillOval(20, 20, 80, 80); dispose() }
+        val png = java.io.ByteArrayOutputStream().also { javax.imageio.ImageIO.write(img, "png", it) }.toByteArray()
+        fake.deliver(FakeMail("bild1", "Mit Bild", "Carla Test", "carla@example.test", listOf("alice@example.test"), "2026-12-31T10:00:00Z",
+            html = "<p>Hier das Logo:</p><img alt=\"Logo\" src=\"cid:logo@x\"><p>Und eins aus dem Netz:</p><img alt=\"Wetterkarte\" src=\"https://bilder.example.test/a.png\">", inline = "logo@x" to png))
+        a.controller.showFolder()
+        a.controller.refresh()
+        val withImage = a.await("Mail mit Bild") { s -> s.messages.any { it.id == "bild1" } && !s.busy }
+        a.controller.openMessage(withImage.messages.first { it.id == "bild1" })
+        a.await("Bild geladen") { it.images.containsKey("cid:logo@x") && !it.busy }
+        shot("17-bilder", a)
+
+        a.controller.selectBox(withImage.boxes.first { it.role == "trash" })
+        a.await("Papierkorb") { it.currentBox?.role == "trash" && it.messages.isNotEmpty() && !it.busy }
+        a.controller.askEmptyBox()
+        shot("18-papierkorb-leeren", a)
+        a.controller.cancelEmptyBox()
+
+        a.controller.openSettings()
+        a.await("Einstellungen") { it.quotaLoaded }
+        shot("19-einstellungen-farbschema", a, dark = true)
     }
 }

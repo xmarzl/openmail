@@ -26,6 +26,11 @@ class DesktopSettings(private val file: File) {
         @Synchronized get() = normalizeInterval(props.getProperty(K_INTERVAL)?.toIntOrNull() ?: DEFAULT_INTERVAL)
         set(value) = put(K_INTERVAL to normalizeInterval(value).toString())
 
+    /** Farbschema: „system“, „light“ oder „dark“. */
+    var theme: String
+        @Synchronized get() = de.openmail.mail.normalizeTheme(props.getProperty(K_THEME))
+        set(value) = put(K_THEME to de.openmail.mail.normalizeTheme(value))
+
     /** Sucht ohne Zutun nach neuen Versionen (höchstens einmal am Tag). Aus: nur die manuelle Suche. */
     var autoUpdateCheck: Boolean
         @Synchronized get() = props.getProperty(K_UPDATE_CHECK, "true") == "true"
@@ -67,6 +72,7 @@ class DesktopSettings(private val file: File) {
     companion object {
         const val DEFAULT_INTERVAL = 5
         val ALLOWED_INTERVALS = listOf(1, 5, 15, 30)
+        private const val K_THEME = "theme"
         private const val K_NOTIFY = "notifications_enabled"
         private const val K_INTERVAL = "sync_interval_minutes"
         private const val K_UPDATE_CHECK = "auto_update_check"

@@ -14,6 +14,24 @@ import java.util.Locale
 // --- Ordner ---------------------------------------------------------------------------------------------------
 
 /** Anzeigename eines Ordners: bekannte Rollen deutsch, sonst der Name vom Server. */
+// --- Farbschema -------------------------------------------------------------------------------------------------
+
+const val THEME_SYSTEM = "system"
+const val THEME_LIGHT = "light"
+const val THEME_DARK = "dark"
+
+/** Reihenfolge und Beschriftung der Auswahl in den Einstellungen. */
+val THEME_CHOICES = listOf(THEME_SYSTEM to "Wie das Gerät", THEME_LIGHT to "Hell", THEME_DARK to "Dunkel")
+
+fun normalizeTheme(value: String?): String = if (value == THEME_LIGHT || value == THEME_DARK) value else THEME_SYSTEM
+
+/** Dunkel ja oder nein: die Wahl des Nutzers, bei „system“ die Einstellung des Geräts. */
+fun useDarkTheme(theme: String?, systemDark: Boolean): Boolean = when (normalizeTheme(theme)) {
+    THEME_DARK -> true
+    THEME_LIGHT -> false
+    else -> systemDark
+}
+
 /** Nur Papierkorb und Spam lassen sich als Ganzes leeren. */
 fun canEmpty(box: Mailbox?): Boolean = box != null && (box.role == "trash" || box.role == "junk")
 

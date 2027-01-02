@@ -131,8 +131,8 @@ class DesktopSettingsTest {
 class HtmlBlocksTest {
     private fun text(html: String) = blocksToText(htmlToBlocks(html))
 
-    @Test fun `Skripte Stile und Bilder verschwinden`() {
-        assertEquals("Hallo Welt", text("<html><head><style>p{color:red}</style><script>alert('x')</script></head><body><p>Hallo <b>Welt</b></p><img src=\"https://zaehler.example.test/p.gif\"></body></html>"))
+    @Test fun `Skripte und Stile verschwinden, ein Bild ist nur ein Platzhalter mit Quelle`() {
+        assertEquals("Hallo Welt\n\n[Bild]", text("<html><head><style>p{color:red}</style><script>alert('x')</script></head><body><p>Hallo <b>Welt</b></p><img src=\"https://zaehler.example.test/p.gif\"></body></html>"))
     }
 
     @Test fun `Absätze Zeilenumbrüche und Überschriften bleiben`() {
@@ -182,8 +182,24 @@ class HtmlBlocksTest {
         assertEquals("Sichtbar", text("<div style=\"display:none\">geheim</div><span style=\"font-size:0px\">auch</span><p>Sichtbar</p><form><input value=\"x\"><button>Senden</button></form>"))
     }
 
-    @Test fun `Bild zeigt nur seinen Ersatztext und Leerraum wird zusammengezogen`() {
-        assertEquals("[Bild: Logo] Guten   Tag".replace("   ", " "), text("<p><img alt=\"Logo\" src=\"https://x.example.test/l.png\">  Guten \n\n  &nbsp;Tag </p>"))
+    @Test fun `Bild über HTTP zeigt nur seinen Ersatztext und Leerraum wird zusammengezogen`() {
+        assertEquals("[Bild: Logo] Guten   Tag".replace("   ", " "), text("<p><img alt=\"Logo\" src=\"http://x.example.test/l.png\">  Guten \n\n  &nbsp;Tag </p>"))
+    }
+
+    @Test fun `Bilder werden eigene Absätze mit Quelle und Linkziel`() {
+        val blocks = htmlToBlocks("<p>Vor <a href=\"https://shop.example.test/\"><img alt=\"Logo\" src=\"HTTPS://x.example.test/l.png\"></a> nach</p><img src=\"cid:<foto@x>\">")
+        assertEquals(listOf(BlockKind.PARAGRAPH, BlockKind.IMAGE, BlockKind.PARAGRAPH, BlockKind.IMAGE), blocks.map { it.kind })
+        assertEquals("https://x.example.test/l.png", blocks[1].image)
+        assertEquals("https://shop.example.test/", blocks[1].link)
+        assertEquals("Logo", blocks[1].text)
+        assertEquals("cid:foto@x", blocks[3].image)
+        assertEquals(listOf("https://x.example.test/l.png"), remoteImageUrls(blocks))
+    }
+
+    @Test fun `Zählpixel und Bilder ohne erlaubte Quelle werden nie zu Bild-Absätzen`() {
+        val blocks = htmlToBlocks("<p>Text</p><img src=\"https://zaehler.example.test/p.gif\" width=\"1\" height=\"1\"><img src=\"http://x.example.test/a.png\"><img src=\"file:///etc/passwd\"><img src=\"data:image/png;base64,QQ==\"><img src=\"https://\">")
+        assertEquals(listOf(BlockKind.PARAGRAPH), blocks.map { it.kind })
+        assertEquals(emptyList<String>(), remoteImageUrls(blocks))
     }
 
     @Test fun `vorformatierter Text behält seine Zeilen`() {

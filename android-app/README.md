@@ -51,7 +51,7 @@ Stand 30.12.2026. Gebaut und per Unit-Test geprüft. Auf Emulator und Gerät ung
 - Die Anhangliste zeigt nur echte Anhänge. Eingebettete Bilder (Bild mit Content-ID, im HTML gezeigt oder als „inline“ markiert) stehen in `EmailDetail.inlineImages`.
 - Papierkorb und Spam haben „Leeren“ mit Rückfrage in der App (`emptyMailbox`). Endgültig, ohne „Rückgängig“. Mails, die auch in einem anderen Ordner liegen, verlieren nur diesen Ordner.
 - Farbschema in den Einstellungen unter „Darstellung“: „Wie das Gerät“ (Vorgabe), „Hell“, „Dunkel“ (`AppSettings.theme`). Gilt auch für die HTML-Ansicht.
-- Auf einem Gerät ungeprüft. Desktop und iOS: Die Anhangliste gilt am Rechner schon (gemeinsamer Kern). Bilder und „Leeren“ fehlen dort noch.
+- Auf einem Gerät ungeprüft. Die Desktop-App hat dieselben Funktionen (dort zeichnet die App die Bilder selbst). iOS fehlt noch.
 
 ## Speicheranzeige
 `JmapClient.quota()` fragt `Quota/get` (RFC 9425, Typ `octets`, Eintrag für das Konto) und liefert belegte Bytes und die Grenze, oder `null`.

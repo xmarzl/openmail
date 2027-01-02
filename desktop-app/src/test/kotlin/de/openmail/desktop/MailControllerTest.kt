@@ -195,6 +195,67 @@ class MailControllerTest {
         assertEquals(Pane.Reading("m4"), s.pane)
     }
 
+    @Test fun `Papierkorb leeren fragt erst nach und löscht dann alles endgültig`() {
+        val a = app()
+        val start = a.login()
+        val trash = start.boxes.first { it.role == "trash" }
+        fake.mails.getValue("a1").first { it.id == "m4" }.boxes.add("trash")
+        a.controller.selectBox(trash)
+        val listed = a.await("Papierkorb") { it.currentBox?.role == "trash" && it.messages.isNotEmpty() && !it.busy }
+        val before = fake.mails.getValue("a1").size
+        val inTrash = fake.mails.getValue("a1").count { "trash" in it.boxes }
+        assertEquals(inTrash, listed.messages.size)
+        a.controller.emptyBox()
+        assertEquals("ohne Rückfrage passiert nichts", before, fake.mails.getValue("a1").size)
+        a.controller.askEmptyBox()
+        assertEquals(trash.id, a.state.confirmEmptyBoxId)
+        a.controller.emptyBox()
+        val after = a.await("leer") { it.messages.isEmpty() && !it.busy && it.info != null }
+        assertEquals(null, after.confirmEmptyBoxId)
+        assertTrue(after.info!!.contains("endgültig gelöscht"))
+        // Die Mail, die auch im Posteingang liegt, bleibt dort. Alle anderen sind weg.
+        assertEquals(before - (inTrash - 1), fake.mails.getValue("a1").size)
+        assertEquals(mutableSetOf("inbox"), fake.mails.getValue("a1").first { it.id == "m4" }.boxes)
+    }
+
+    @Test fun `im Posteingang gibt es kein Leeren`() {
+        val a = app()
+        a.login()
+        a.controller.askEmptyBox()
+        assertEquals(null, a.state.confirmEmptyBoxId)
+    }
+
+    @Test fun `eingebettetes Bild wird vom Mailserver geladen und ist kein Anhang`() {
+        val a = app()
+        a.login()
+        val png = java.util.Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
+        fake.deliver(FakeMail("bild1", "Mit Bild", "Carla Test", "carla@example.test", listOf("alice@example.test"), "2026-12-31T10:00:00Z",
+            html = "<p>Hallo</p><img src=\"cid:logo@x\"><img src=\"https://bilder.example.test/a.png\">", inline = "logo@x" to png))
+        a.controller.refresh()
+        val listed = a.await("neue Mail") { s -> s.messages.any { it.id == "bild1" } }
+        a.controller.openMessage(listed.messages.first { it.id == "bild1" })
+        val open = a.await("Bild da") { it.detail?.id == "bild1" && it.images.containsKey("cid:logo@x") }
+        assertEquals(emptyList<Any>(), open.detail!!.attachments)
+        assertTrue(open.images.getValue("cid:logo@x").bytes.contentEquals(png))
+        // Das Bild aus dem Internet wird ohne Klick nie geholt.
+        assertEquals(false, open.remoteImages)
+        assertEquals(setOf("cid:logo@x"), open.images.keys)
+        // Die nächste Mail startet wieder ohne Bilder.
+        a.controller.openMessage(listed.messages.first { it.id == "m4" })
+        val next = a.await("andere Mail") { it.detail?.id == "m4" }
+        assertEquals(emptyMap<String, ImageData>(), next.images)
+    }
+
+    @Test fun `Farbschema wird gespeichert und unbekannte Werte fallen auf das System zurück`() {
+        val a = app()
+        assertEquals("system", a.state.settings.theme)
+        a.controller.setTheme("dark")
+        assertEquals("dark", a.state.settings.theme)
+        assertEquals("dark", a.settings.theme)
+        a.controller.setTheme("bunt")
+        assertEquals("system", a.state.settings.theme)
+    }
+
     @Test fun `Löschen verschiebt in den Papierkorb und Rückgängig holt die Mail zurück`() {
         val a = app()
         val start = a.login()

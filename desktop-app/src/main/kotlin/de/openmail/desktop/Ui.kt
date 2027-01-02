@@ -1,5 +1,8 @@
 package de.openmail.desktop
 
+import de.openmail.mail.useDarkTheme
+import de.openmail.mail.canEmpty
+import de.openmail.mail.emptyQuestion
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
@@ -120,6 +123,13 @@ interface PlatformActions {
 fun OpenMailTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     // Wie die Android-App: Standardfarben von Material 3, hell oder dunkel nach dem System.
     MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme(), content = content)
+}
+
+/** Die App im gewählten Farbschema (Einstellungen): wie das System, hell oder dunkel. */
+@Composable
+fun ThemedApp(c: MailController, platform: PlatformActions) {
+    val state by c.state.collectAsState()
+    OpenMailTheme(dark = useDarkTheme(state.settings.theme, isSystemInDarkTheme())) { AppRoot(c, platform) }
 }
 
 private val SIDEBAR_WIDTH = 248.dp
@@ -366,7 +376,24 @@ private fun MailList(state: UiState, c: MailController) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(roleName(box), style = MaterialTheme.typography.labelLarge)
-                        Text("${box.unread} ungelesen", style = MaterialTheme.typography.labelLarge)
+                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            Text("${box.unread} ungelesen", style = MaterialTheme.typography.labelLarge)
+                            if (canEmpty(box) && state.messages.isNotEmpty() && !selection.active) {
+                                Text(
+                                    "Leeren", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.clickable(enabled = !state.busy, onClick = c::askEmptyBox),
+                                )
+                            }
+                        }
+                    }
+                    if (state.confirmEmptyBoxId == box.id) {
+                        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.errorContainer).padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
+                            Text(emptyQuestion(box, maxOf(state.total, state.messages.size)), color = MaterialTheme.colorScheme.onErrorContainer)
+                            Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(onClick = c::cancelEmptyBox) { Text("Abbrechen") }
+                                TextButton(onClick = c::emptyBox) { Text("Endgültig löschen", color = MaterialTheme.colorScheme.error) }
+                            }
+                        }
                     }
                 }
                 MessageRows(state, c, Modifier.weight(1f))

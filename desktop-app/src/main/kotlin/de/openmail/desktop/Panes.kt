@@ -1,5 +1,12 @@
 package de.openmail.desktop
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import de.openmail.mail.THEME_CHOICES
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -242,7 +249,7 @@ fun ReadingPane(state: UiState, c: MailController) {
                 // nichts wird nachgeladen, nichts ausgeführt.
                 val view = chooseBodyView(d.text, d.html, state.showText)
                 when (view) {
-                    BodyView.HTML -> HtmlBody(d.id, d.html.orEmpty(), c::askLink)
+                    BodyView.HTML -> HtmlBody(d.id, d.html.orEmpty(), c::askLink, state.images, state.remoteImages, c::loadRemoteImages)
                     BodyView.TEXT -> MailBody(d.id, d.text.orEmpty(), c::askLink)
                     BodyView.EMPTY -> Text("(kein Text)")
                 }
@@ -300,9 +307,20 @@ private fun MailBody(mailId: String, source: String, onLink: (String) -> Unit) {
 
 /** Formatierte Ansicht einer HTML-Mail (siehe HtmlBlocks.kt). Bilder, Farben und Schriften des Absenders entfallen. */
 @Composable
-private fun HtmlBody(mailId: String, html: String, onLink: (String) -> Unit) {
+private fun HtmlBody(mailId: String, html: String, onLink: (String) -> Unit, images: Map<String, ImageData>, remoteAllowed: Boolean, onLoadRemote: () -> Unit) {
     val blocks = remember(mailId, html) { htmlToBlocks(html) }
     if (blocks.isEmpty()) return Text("(kein Text)")
+    if (!remoteAllowed && remember(blocks) { remoteImageUrls(blocks).isNotEmpty() }) {
+        Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.widthIn(max = 760.dp)) {
+            Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "Bilder aus dem Internet sind blockiert. Beim Laden erfährt der Absender, dass und wann die Mail geöffnet wurde.",
+                    Modifier.weight(1f), color = MaterialTheme.colorScheme.onSecondaryContainer, style = MaterialTheme.typography.bodyMedium,
+                )
+                TextButton(onClick = onLoadRemote) { Text("Bilder laden") }
+            }
+        }
+    }
     val line = MaterialTheme.colorScheme.outlineVariant
     val linkColor = MaterialTheme.colorScheme.primary
     SelectionContainer {
@@ -314,6 +332,19 @@ private fun HtmlBody(mailId: String, html: String, onLink: (String) -> Unit) {
                 val color = if (b.quote > 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
                 when (b.kind) {
                     BlockKind.RULE -> HorizontalDivider(quoteMod)
+                    BlockKind.IMAGE -> {
+                        val data = images[b.image]
+                        val bitmap = remember(data) { data?.let { decodeImage(it.bytes) } }
+                        val click = b.link?.let { target -> Modifier.clickable { onLink(target) } } ?: Modifier
+                        if (bitmap != null) {
+                            Image(
+                                bitmap = bitmap, contentDescription = b.text.ifEmpty { "Bild" }, contentScale = ContentScale.Fit,
+                                modifier = quoteMod.then(click).widthIn(max = bitmap.width.dp).aspectRatio(bitmap.width.toFloat() / bitmap.height.coerceAtLeast(1)),
+                            )
+                        } else {
+                            Text(if (b.text.isEmpty()) "[Bild]" else "[Bild: ${b.text}]", quoteMod.then(click), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
                     BlockKind.LIST_ITEM -> Row(quoteMod.padding(start = (20 * (b.indent - 1)).dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(b.bullet ?: "•", color = color, style = MaterialTheme.typography.bodyLarge)
                         Text(richText(b, linkColor, onLink), color = color, style = MaterialTheme.typography.bodyLarge)
@@ -329,6 +360,12 @@ private fun HtmlBody(mailId: String, html: String, onLink: (String) -> Unit) {
         }
     }
 }
+
+/** Macht aus den geladenen Bytes ein Bild. Kaputte oder übergroße Bilder ergeben null und zeigen dann nur den Ersatztext. */
+private fun decodeImage(bytes: ByteArray): ImageBitmap? = runCatching {
+    val image = org.jetbrains.skia.Image.makeFromEncoded(bytes)
+    if (image.width <= 0 || image.height <= 0 || image.width.toLong() * image.height > 40_000_000L) null else image.toComposeImageBitmap()
+}.getOrNull()
 
 @Composable
 private fun richText(block: RichBlock, linkColor: androidx.compose.ui.graphics.Color, onLink: (String) -> Unit): AnnotatedString =
@@ -480,6 +517,14 @@ fun SettingsPane(state: UiState, c: MailController) {
             }
             OutlinedButton(onClick = { c.checkNow() }, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text("Jetzt auf neue Nachrichten prüfen")
+            }
+            HorizontalDivider()
+
+            SectionTitle("Farbschema")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                THEME_CHOICES.forEach { (value, label) ->
+                    FilterChip(selected = s.theme == value, onClick = { c.setTheme(value) }, label = { Text(label, maxLines = 1, softWrap = false) })
+                }
             }
             HorizontalDivider()
 

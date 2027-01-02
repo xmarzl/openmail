@@ -141,7 +141,7 @@ fun main() {
                 window.minimumSize = Dimension(980, 600)
                 controller.start()
             }
-            OpenMailTheme { AppRoot(controller, platform) }
+            ThemedApp(controller, platform)
         }
     }
 }

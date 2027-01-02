@@ -26,7 +26,13 @@ import de.openmail.mail.UnreadMail
 import de.openmail.mail.UpdateChecker
 import de.openmail.mail.UpdateInfo
 import de.openmail.mail.UpdateResult
+import de.openmail.mail.INLINE_IMAGES_MAX_COUNT
+import de.openmail.mail.INLINE_IMAGES_TOTAL_BYTES
+import de.openmail.mail.INLINE_IMAGE_MAX_BYTES
+import de.openmail.mail.THEME_SYSTEM
 import de.openmail.mail.buildReply
+import de.openmail.mail.canEmpty
+import de.openmail.mail.isInlineImageType
 import de.openmail.mail.hostOf
 import de.openmail.mail.initialLoginFields
 import de.openmail.mail.isAllowedLink
@@ -55,7 +61,9 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import java.io.File
 
 /*
@@ -81,7 +89,12 @@ data class SettingsUi(
     val intervalMinutes: Int = DesktopSettings.DEFAULT_INTERVAL,
     val autoUpdateCheck: Boolean = true,
     val autoUpdateInstall: Boolean = false,
+    /** Farbschema: „system“, „light“ oder „dark“. */
+    val theme: String = THEME_SYSTEM,
 )
+
+/** Geladenes Bild einer Mail (nur im Arbeitsspeicher). */
+class ImageData(val bytes: ByteArray)
 
 data class LoginState(
     val server: String = "",
@@ -131,6 +144,12 @@ data class UiState(
     val pendingLink: String? = null,
     /** Text-Ansicht statt der formatierten Ansicht, wenn die Mail beide Teile hat. Gilt nur für die offene Mail. */
     val showText: Boolean = false,
+    /** Der Nutzer hat für die offene Mail „Bilder laden“ geklickt. */
+    val remoteImages: Boolean = false,
+    /** Geladene Bilder der offenen Mail. Schlüssel wie [RichBlock.image]: `cid:<id>` oder die HTTPS-Adresse. */
+    val images: Map<String, ImageData> = emptyMap(),
+    /** Ordner, für den gerade die Rückfrage „endgültig löschen?“ offen ist. */
+    val confirmEmptyBoxId: String? = null,
     val busy: Boolean = false,
     val error: String? = null,
     val info: String? = null,
@@ -212,7 +231,7 @@ class MailController(
     }
 
     private fun settingsUi() =
-        SettingsUi(settings.notificationsEnabled, settings.syncIntervalMinutes, settings.autoUpdateCheck, settings.autoUpdateInstall)
+        SettingsUi(settings.notificationsEnabled, settings.syncIntervalMinutes, settings.autoUpdateCheck, settings.autoUpdateInstall, settings.theme)
 
     private fun loggedOutState(error: String? = null, info: String? = null) = UiState(
         login = storedLoginState(), persistent = _state.value.persistent, update = _state.value.update,
@@ -454,13 +473,14 @@ class MailController(
     // --- Lesen -----------------------------------------------------------------------------------------------
 
     fun openMessage(summary: EmailSummary) {
-        _state.update { it.copy(pane = Pane.Reading(summary.id), detail = null, pendingLink = null, showText = false) }
+        _state.update { it.copy(pane = Pane.Reading(summary.id), detail = null, pendingLink = null, showText = false, remoteImages = false, images = emptyMap()) }
         op {
             val client = jmap ?: return@op
             val d = client.email(summary.id)
             // Inzwischen eine andere Mail angeklickt: diese Antwort gehört nicht mehr in die Ansicht.
             if ((_state.value.pane as? Pane.Reading)?.id != summary.id) return@op
             _state.update { it.copy(detail = d) }
+            loadInlineImages(client, d)
             if (!d.seen) {
                 client.setSeen(d.id, true)
                 _state.update { s ->
@@ -472,6 +492,81 @@ class MailController(
                 }
                 refreshBoxCounts()
             }
+        }
+    }
+
+    private fun stillOpen(mailId: String) = _state.value.detail?.id == mailId && (_state.value.pane as? Pane.Reading)?.id == mailId
+
+    private fun putImage(mailId: String, key: String, bytes: ByteArray) =
+        _state.update { s -> if (s.detail?.id == mailId) s.copy(images = s.images + (key to ImageData(bytes))) else s }
+
+    /** Eingebettete Bilder der Mail vom eigenen Mailserver. Ein Fehler lässt nur das Bild leer. */
+    private fun loadInlineImages(client: JmapClient, d: EmailDetail) {
+        val wanted = d.inlineImages.filter { isInlineImageType(it.type) && it.size <= INLINE_IMAGE_MAX_BYTES }.take(INLINE_IMAGES_MAX_COUNT)
+        if (d.html == null || wanted.isEmpty()) return
+        scope.launch {
+            var total = 0L
+            for (image in wanted) {
+                if (!stillOpen(d.id)) return@launch
+                val bytes = try {
+                    client.downloadBytes(image.blobId, image.type, INLINE_IMAGE_MAX_BYTES)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    continue
+                }
+                total += bytes.size
+                if (total > INLINE_IMAGES_TOTAL_BYTES) return@launch
+                putImage(d.id, "cid:${image.cid}", bytes)
+            }
+        }
+    }
+
+    /**
+     * Klick auf „Bilder laden“: holt die Bilder der offenen Mail aus dem Internet. Nur HTTPS, ohne Anmeldung und ohne
+     * Cookies, keine Weiterleitung auf HTTP, nur Bildtypen, mit Größengrenze. Gilt nur für diese Mail.
+     */
+    fun loadRemoteImages() {
+        val d = _state.value.detail ?: return
+        if (_state.value.remoteImages) return
+        val urls = remoteImageUrls(htmlToBlocks(d.html ?: return)).take(INLINE_IMAGES_MAX_COUNT)
+        _state.update { it.copy(remoteImages = true) }
+        val client = http.newBuilder().followSslRedirects(false).build()
+        scope.launch {
+            var total = 0L
+            for (url in urls) {
+                if (!stillOpen(d.id)) return@launch
+                val bytes = try {
+                    fetchImage(client, url)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    null
+                } ?: continue
+                total += bytes.size
+                if (total > INLINE_IMAGES_TOTAL_BYTES) return@launch
+                putImage(d.id, url, bytes)
+            }
+        }
+    }
+
+    private suspend fun fetchImage(client: OkHttpClient, url: String): ByteArray? = withContext(Dispatchers.IO) {
+        val target = url.toHttpUrlOrNull()?.takeIf { it.isHttps } ?: return@withContext null
+        client.newCall(Request.Builder().url(target).header("Accept", "image/*").get().build()).execute().use { r ->
+            if (r.code != 200 || !r.request.url.isHttps) return@use null
+            val body = r.body ?: return@use null
+            if (!isInlineImageType(body.contentType()?.let { "${it.type}/${it.subtype}" }.orEmpty())) return@use null
+            val out = java.io.ByteArrayOutputStream()
+            body.byteStream().use { input ->
+                val buf = ByteArray(16 * 1024)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    if (out.size() + n > INLINE_IMAGE_MAX_BYTES) return@use null
+                    out.write(buf, 0, n)
+                }
+            }
+            out.toByteArray()
         }
     }
 
@@ -570,6 +665,33 @@ class MailController(
                     _state.update { it.copy(messages = reinsertRows(before, it.messages, items), total = it.total + items.size) }
                 }
                 fail(message(e))
+            }
+        }
+    }
+
+    /** „Leeren“ im Papierkorb oder Spam: erst die Rückfrage zeigen. */
+    fun askEmptyBox() {
+        val box = _state.value.currentBox ?: return
+        if (canEmpty(box)) _state.update { it.copy(confirmEmptyBoxId = box.id) }
+    }
+
+    fun cancelEmptyBox() = _state.update { it.copy(confirmEmptyBoxId = null) }
+
+    /** Nach der Bestätigung: Ordner am Server endgültig leeren. Kein „Rückgängig“. */
+    fun emptyBox() {
+        val box = _state.value.currentBox ?: return
+        if (!canEmpty(box) || _state.value.confirmEmptyBoxId != box.id) return
+        _state.update { it.copy(confirmEmptyBoxId = null, pane = if (it.pane is Pane.Reading) Pane.None else it.pane, detail = if (it.pane is Pane.Reading) null else it.detail) }
+        lastDeleted = null
+        _events.tryEmit(UiEvent.DismissUndo)
+        op {
+            val client = jmap ?: return@op
+            try {
+                val count = client.emptyMailbox(box.id)
+                _state.update { it.copy(info = if (count == 1) "1 Nachricht endgültig gelöscht" else "$count Nachrichten endgültig gelöscht") }
+            } finally {
+                loadMessages()
+                refreshBoxCounts()
             }
         }
     }
@@ -733,6 +855,12 @@ class MailController(
         if (on) knownUnread.clear()
         _state.update { it.copy(settings = it.settings.copy(notificationsOn = on)) }
         restartWatcher()
+    }
+
+    /** Farbschema wählen. Gilt sofort und bleibt gespeichert. */
+    fun setTheme(theme: String) {
+        settings.theme = theme
+        _state.update { it.copy(settings = it.settings.copy(theme = settings.theme)) }
     }
 
     fun setInterval(minutes: Int) {

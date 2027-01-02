@@ -73,20 +73,10 @@ class AppSettings(private val prefs: SharedPreferences) {
         const val DEFAULT_INTERVAL = 15
         /** 15 Minuten ist das Minimum von WorkManager. */
         val ALLOWED_INTERVALS = listOf(15, 30, 60)
-        const val THEME_SYSTEM = "system"
-        const val THEME_LIGHT = "light"
-        const val THEME_DARK = "dark"
-        /** Reihenfolge und Beschriftung der Auswahl in den Einstellungen. */
-        val THEMES = listOf(THEME_SYSTEM to "Wie das Gerät", THEME_LIGHT to "Hell", THEME_DARK to "Dunkel")
-
-        fun normalizeTheme(value: String?): String = if (value == THEME_LIGHT || value == THEME_DARK) value else THEME_SYSTEM
-
-        /** Dunkel ja oder nein: die Wahl des Nutzers, bei „system“ die Einstellung des Geräts. */
-        fun useDark(theme: String, systemDark: Boolean): Boolean = when (normalizeTheme(theme)) {
-            THEME_DARK -> true
-            THEME_LIGHT -> false
-            else -> systemDark
-        }
+        const val THEME_SYSTEM = de.openmail.mail.THEME_SYSTEM
+        val THEMES = THEME_CHOICES
+        fun normalizeTheme(value: String?): String = de.openmail.mail.normalizeTheme(value)
+        fun useDark(theme: String, systemDark: Boolean): Boolean = useDarkTheme(theme, systemDark)
 
         private const val K_THEME = "theme"
         private const val K_NOTIFY = "notifications_enabled"

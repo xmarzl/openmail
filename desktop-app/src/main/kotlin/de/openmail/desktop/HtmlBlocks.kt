@@ -10,8 +10,10 @@ import org.jsoup.nodes.TextNode
  * Formatierte Ansicht einer HTML-Mail ohne Browser. Die Mail wird in Absätze zerlegt, die die App selbst zeichnet:
  * Überschriften, fett, kursiv, Listen, Zitate, Tabellenzeilen, Links.
  *
- * Bewusst nicht dabei: JavaScript, Bilder, Farben und Schriften des Absenders, alles aus dem Netz.
- * Es wird nichts nachgeladen (keine Zählpixel) und nichts ausgeführt. Links öffnen erst nach Bestätigung.
+ * Bewusst nicht dabei: JavaScript, Farben und Schriften des Absenders, Hintergrundbilder.
+ * Bilder stehen als eigener Absatz mit ihrer Quelle da. Die Ansicht lädt hier nichts: eingebettete Bilder holt der
+ * Controller vom eigenen Mailserver, Bilder aus dem Internet erst nach „Bilder laden“. Zählpixel (1 bis 2 Punkte groß)
+ * und Bilder über HTTP fallen weg. Nichts wird ausgeführt. Links öffnen erst nach Bestätigung.
  */
 
 enum class Mark { BOLD, ITALIC, UNDERLINE, STRIKE, CODE }
@@ -19,7 +21,7 @@ enum class Mark { BOLD, ITALIC, UNDERLINE, STRIKE, CODE }
 /** Ausgezeichnete Stelle im Text eines Absatzes: [start, end). [link] ist ein geprüftes Ziel (http, https, mailto). */
 data class RichSpan(val start: Int, val end: Int, val marks: Set<Mark> = emptySet(), val link: String? = null)
 
-enum class BlockKind { PARAGRAPH, HEADING, LIST_ITEM, PREFORMATTED, RULE }
+enum class BlockKind { PARAGRAPH, HEADING, LIST_ITEM, PREFORMATTED, RULE, IMAGE }
 
 data class RichBlock(
     val kind: BlockKind,
@@ -33,7 +35,15 @@ data class RichBlock(
     val indent: Int = 0,
     /** Zeichen vor einem Listenpunkt: „•“ oder „1.“. */
     val bullet: String? = null,
+    /** Nur [BlockKind.IMAGE]: Quelle des Bildes, `cid:<id>` (eingebettet) oder eine `https://`-Adresse. [text] ist der Ersatztext. */
+    val image: String? = null,
+    /** Nur [BlockKind.IMAGE]: geprüftes Linkziel, wenn das Bild in einem Link steht. */
+    val link: String? = null,
 )
+
+/** Bilder der Mail, die aus dem Internet kämen (nur HTTPS). Die App lädt sie erst nach „Bilder laden“. */
+fun remoteImageUrls(blocks: List<RichBlock>): List<String> =
+    blocks.filter { it.kind == BlockKind.IMAGE }.mapNotNull { it.image }.filter { it.startsWith("https://") }.distinct()
 
 private const val MAX_HTML_CHARS = 2_000_000
 private const val MAX_BLOCKS = 5_000
@@ -112,6 +122,25 @@ private class HtmlWalker {
         flush()
     }
 
+    /** Bild als eigener Absatz, wenn die Quelle eingebettet (`cid:`) oder HTTPS ist und es kein Zählpixel ist. Sonst nur der Ersatztext. */
+    private fun image(node: Element) {
+        val alt = node.attr("alt").trim().takeIf { it.length <= 200 }.orEmpty()
+        val src = node.attr("src").trim()
+        val tiny = listOf("width", "height").any { a -> node.attr(a).trim().removeSuffix("px").toIntOrNull()?.let { it <= 2 } == true }
+        val source = when {
+            tiny -> null
+            src.startsWith("cid:", ignoreCase = true) -> "cid:" + src.substring(4).trim().removePrefix("<").removeSuffix(">")
+            src.startsWith("https://", ignoreCase = true) && src.length <= 2000 -> "https://" + src.substring(8)
+            else -> null
+        }
+        if (source == null || source.length <= 8 && source.startsWith("https://")) {
+            if (alt.isNotEmpty()) appendText("[Bild: $alt]")
+            return
+        }
+        flush()
+        if (blocks.size < MAX_BLOCKS) blocks += RichBlock(BlockKind.IMAGE, alt, quote = quote, image = source, link = link)
+    }
+
     fun walk(node: Node) {
         if (node is TextNode) return appendText(node.wholeText)
         if (node !is Element) return
@@ -167,8 +196,7 @@ private class HtmlWalker {
             "u", "ins" -> withMark(Mark.UNDERLINE) { children(node) }
             "s", "strike", "del" -> withMark(Mark.STRIKE) { children(node) }
             "code", "tt", "kbd" -> withMark(Mark.CODE) { children(node) }
-            // Bilder werden nie geladen. Der Ersatztext sagt, was dort stünde.
-            "img" -> node.attr("alt").trim().takeIf { it.isNotEmpty() && it.length <= 200 }?.let { appendText("[Bild: $it]") }
+            "img" -> image(node)
             else -> if (tag in BLOCK_TAGS) block(node) else children(node)
         }
     }
@@ -178,6 +206,7 @@ private class HtmlWalker {
 fun blocksToText(blocks: List<RichBlock>): String = blocks.joinToString("\n\n") { b ->
     when (b.kind) {
         BlockKind.RULE -> "---"
+        BlockKind.IMAGE -> if (b.text.isEmpty()) "[Bild]" else "[Bild: ${b.text}]"
         BlockKind.LIST_ITEM -> "${b.bullet} ${b.text}"
         else -> b.text
     }

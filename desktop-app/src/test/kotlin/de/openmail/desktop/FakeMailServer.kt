@@ -33,6 +33,8 @@ class FakeMail(
     var boxes: MutableSet<String> = mutableSetOf("inbox"),
     val attachment: Pair<String, ByteArray>? = null,
     val cc: List<String> = emptyList(),
+    /** Eingebettetes Bild: Content-ID und Inhalt (PNG). */
+    val inline: Pair<String, ByteArray>? = null,
 )
 
 /**
@@ -101,6 +103,7 @@ class FakeMailServer : Dispatcher() {
             path.startsWith("/download/") -> authed(request) {
                 val blob = path.split('/')[3]
                 val data = mails.values.flatten().firstOrNull { it.attachment != null && "blob-${it.id}" == blob }?.attachment?.second
+                    ?: mails.values.flatten().firstOrNull { it.inline != null && "inline-${it.id}" == blob }?.inline?.second
                 if (data == null) MockResponse().setResponseCode(404) else MockResponse().setBody(Buffer().write(data))
             }
             path == "/repos/xmarzl/openmail/releases/latest" -> {
@@ -227,6 +230,7 @@ class FakeMailServer : Dispatcher() {
                             when {
                                 key == "keywords/\$seen" -> m.seen = value !is JsonNull
                                 key == "mailboxIds" -> m.boxes = value.jsonObject.keys.toMutableSet()
+                                key.startsWith("mailboxIds/") && value is JsonNull -> m.boxes.remove(key.substringAfter('/'))
                             }
                         }
                         put(id, JsonNull)
@@ -292,7 +296,8 @@ class FakeMailServer : Dispatcher() {
             m.html?.let { putJsonObject("h") { put("value", it) } }
         }
         putJsonArray("attachments") {
-            m.attachment?.let { (n, data) -> add(buildJsonObject { put("blobId", "blob-${m.id}"); put("name", n); put("type", "application/pdf"); put("size", data.size) }) }
+            m.attachment?.let { (n, data) -> add(buildJsonObject { put("blobId", "blob-${m.id}"); put("name", n); put("type", "application/pdf"); put("size", data.size); put("disposition", "attachment") }) }
+            m.inline?.let { (cid, data) -> add(buildJsonObject { put("blobId", "inline-${m.id}"); put("name", "bild.png"); put("type", "image/png"); put("size", data.size); put("disposition", "inline"); put("cid", cid) }) }
         }
     }
 
