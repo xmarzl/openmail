@@ -36,6 +36,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -118,6 +123,18 @@ fun SettingsScreen(state: UiState, vm: MailViewModel, onToggleNotifications: (Bo
                 }
                 OutlinedButton(onClick = vm::checkNow, enabled = s.notificationsOn, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                     Text("Jetzt auf neue Nachrichten prüfen")
+                }
+            }
+
+            SettingsCard("Signatur") {
+                var text by remember(state.signatureKey) { mutableStateOf(state.signature) }
+                OutlinedTextField(
+                    value = text, onValueChange = { text = it.take(SIGNATURE_MAX_CHARS) }, label = { Text("Signatur") },
+                    minLines = 3, maxLines = 8, modifier = Modifier.fillMaxWidth(),
+                )
+                Text("Steht unter jeder neuen Nachricht und Antwort. Gespeichert am Mailserver: Alle OpenMail-Apps dieses Postfachs benutzen dieselbe. Andere Programme wie Roundcube haben ihre eigene.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick = { vm.saveSignature(text) }, enabled = !state.busy && text.trim() != state.signature, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text("Signatur speichern")
                 }
             }
 

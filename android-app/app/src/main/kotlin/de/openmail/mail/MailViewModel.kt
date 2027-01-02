@@ -105,6 +105,9 @@ data class UiState(
     val detail: EmailDetail? = null,
     /** Ordner, für den gerade die Rückfrage „endgültig löschen?“ offen ist. */
     val confirmEmptyBoxId: String? = null,
+    /** Signatur des aktiven Kontos vom Server. Leer: keine. [signatureKey] zählt hoch, wenn sie neu vom Server kommt. */
+    val signature: String = "",
+    val signatureKey: Int = 0,
     val reading: ReadingUi = ReadingUi(),
     val busy: Boolean = false,
     val error: String? = null,
@@ -311,6 +314,7 @@ class MailViewModel(app: Application) : AndroidViewModel(app) {
                 unreadByAccount = patchedUnread(s.unreadByAccount, active, boxes),
             )
         }
+        loadSignature()
     }
 
     private fun patchedUnread(map: Map<String, Int>, account: String, boxes: List<Mailbox>): Map<String, Int> =
@@ -694,7 +698,32 @@ class MailViewModel(app: Application) : AndroidViewModel(app) {
 
     // --- Schreiben -------------------------------------------------------------------------------------------
 
-    fun compose(draft: OutgoingMail? = null) = _state.update { it.copy(screen = Screen.Composing(draft), error = null) }
+    fun compose(draft: OutgoingMail? = null) =
+        _state.update { it.copy(screen = Screen.Composing(draftWithSignature(draft, it.signature)), error = null) }
+
+    /** Holt die Signatur des aktiven Kontos. Still: Ein Fehler (z. B. Konto ohne Identität) heißt nur „keine Signatur“. */
+    private fun loadSignature() {
+        val client = jmap ?: return
+        val account = _state.value.activeAccountId
+        viewModelScope.launch {
+            val text = try {
+                client.identity().textSignature
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ""
+            }
+            _state.update { if (it.activeAccountId == account) it.copy(signature = text, signatureKey = it.signatureKey + 1) else it }
+        }
+    }
+
+    /** Speichert die Signatur am Server. Sie gilt dann in allen OpenMail-Apps dieses Postfachs. */
+    fun saveSignature(text: String) = op {
+        val client = jmap ?: return@op
+        val clean = text.trim().take(SIGNATURE_MAX_CHARS)
+        client.setSignature(clean)
+        _state.update { it.copy(signature = clean, signatureKey = it.signatureKey + 1, info = if (clean.isEmpty()) "Signatur entfernt" else "Signatur gespeichert") }
+    }
 
     fun reply(all: Boolean) {
         val d = _state.value.detail ?: return

@@ -44,6 +44,8 @@ class FakeMail(
 class FakeMailServer : Dispatcher() {
     val server = MockWebServer()
     val user = "alice@example.test"
+    /** Signatur der Identität am Server (geteilt von allen Apps). */
+    @Volatile var signature = ""
     val shared = "team@example.test"
     val mails = mutableMapOf("a1" to mutableListOf<FakeMail>(), "a2" to mutableListOf())
     val boxNames = listOf("inbox" to "Inbox", "drafts" to "Drafts", "sent" to "Sent Items", "archive" to "Archive", "junk" to "Junk Mail", "trash" to "Deleted Items")
@@ -255,7 +257,16 @@ class FakeMailServer : Dispatcher() {
                     }
                 }
             }
-            "Identity/get" -> buildJsonObject { putJsonArray("list") { add(buildJsonObject { put("id", "i1"); put("name", "Alice Beispiel"); put("email", user) }) } }
+            "Identity/get" -> buildJsonObject { putJsonArray("list") { add(buildJsonObject { put("id", "i1"); put("name", "Alice Beispiel"); put("email", user); put("textSignature", signature) }) } }
+            "Identity/set" -> buildJsonObject {
+                putJsonObject("updated") {
+                    (args["update"] as? JsonObject)?.forEach { (id, patch) ->
+                        if (id != "i1") return@forEach
+                        patch.jsonObject["textSignature"]?.let { signature = it.jsonPrimitive.content }
+                        put(id, JsonNull)
+                    }
+                }
+            }
             "EmailSubmission/set" -> buildJsonObject {
                 putJsonObject("created") {
                     (args["create"] as? JsonObject)?.forEach { (key, s) ->

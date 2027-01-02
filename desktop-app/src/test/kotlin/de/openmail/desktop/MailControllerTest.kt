@@ -246,6 +246,29 @@ class MailControllerTest {
         assertEquals(emptyMap<String, ImageData>(), next.images)
     }
 
+    @Test fun `Signatur liegt am Server, steht in neuen Mails und Antworten und gilt nach neuer Anmeldung weiter`() {
+        fake.signature = "Viele Grüße\nAlice Beispiel"
+        val a = app()
+        val start = a.login()
+        a.await("Signatur geladen") { it.signature == "Viele Grüße\nAlice Beispiel" }
+        a.controller.compose()
+        assertEquals("\n\n-- \nViele Grüße\nAlice Beispiel\n", (a.state.pane as Pane.Composing).draft!!.body)
+        a.controller.openMessage(start.messages.first { it.id == "m2" })
+        a.await("offen") { it.detail?.id == "m2" && !it.busy }
+        a.controller.reply(all = false)
+        val reply = (a.state.pane as Pane.Composing).draft!!
+        assertTrue(reply.body.startsWith("\n\n-- \nViele Grüße\nAlice Beispiel\n\nAm "))
+        assertTrue(reply.body.contains("\n> "))
+        // Ändern speichert am Server, nicht auf dem Rechner.
+        a.controller.saveSignature("  Gruß, Alice  ")
+        a.await("gespeichert") { it.signature == "Gruß, Alice" && it.info == "Signatur gespeichert" }
+        assertEquals("Gruß, Alice", fake.signature)
+        a.controller.saveSignature("")
+        a.await("entfernt") { it.signature == "" && it.info == "Signatur entfernt" }
+        a.controller.compose()
+        assertEquals(null, (a.state.pane as Pane.Composing).draft)
+    }
+
     @Test fun `Farbschema wird gespeichert und unbekannte Werte fallen auf das System zurück`() {
         val a = app()
         assertEquals("system", a.state.settings.theme)

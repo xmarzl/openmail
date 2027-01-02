@@ -1,5 +1,6 @@
 package de.openmail.desktop
 
+import de.openmail.mail.SIGNATURE_MAX_CHARS
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.aspectRatio
@@ -517,6 +518,18 @@ fun SettingsPane(state: UiState, c: MailController) {
             }
             OutlinedButton(onClick = { c.checkNow() }, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text("Jetzt auf neue Nachrichten prüfen")
+            }
+            HorizontalDivider()
+
+            SectionTitle("Signatur")
+            var signature by remember(state.signatureKey) { mutableStateOf(state.signature) }
+            OutlinedTextField(
+                value = signature, onValueChange = { signature = it.take(SIGNATURE_MAX_CHARS) }, label = { Text("Signatur") },
+                minLines = 3, maxLines = 8, modifier = Modifier.fillMaxWidth(),
+            )
+            Text("Steht unter jeder neuen Nachricht und Antwort. Gespeichert am Mailserver: Alle OpenMail-Apps dieses Postfachs benutzen dieselbe. Andere Programme wie Roundcube haben ihre eigene.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedButton(onClick = { c.saveSignature(signature) }, enabled = !state.busy && signature.trim() != state.signature, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text("Signatur speichern")
             }
             HorizontalDivider()
 

@@ -23,6 +23,7 @@
 - `upgradeUuid` (Windows) und `bundleID` (macOS) in `build.gradle.kts` nie ändern.
 
 ## Offene Fragen
+- Signatur (02.01.2027): liegt am Server an der JMAP-Identität und gilt für alle OpenMail-Apps des Postfachs. Gegen einen echten Stalwart ungeprüft (`Identity/set`).
 - Bilder, „Leeren“ und Farbschema (02.01.2027) sind gebaut und per Test und Bildschirmfoto geprüft, auf macOS und Windows von Hand ungeprüft. Das Laden aus dem Internet ist nur im Code geprüft (kein HTTPS-Testserver).
 - Signatur: Der Inhaber beschafft Apple Developer ID und Windows-Zertifikat (zugesagt am 31.12.2026). Schritte und Geheimnisse: `docs/signatur.md`. Bis dahin warnen beide Systeme beim ersten Start.
 - Tests und Paketbau laufen im CI auf macOS und Windows. Dort von Hand ungeprüft: Installation, Schlüsselbund, Systemmeldungen, Update-Ablauf. Liste in `docs/sicherheit.md`.

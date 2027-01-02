@@ -273,4 +273,32 @@ class JmapClientTest {
         assertEquals(listOf(Attachment("b2", "a.pdf", "application/pdf", 20)), d.attachments)
         assertEquals(listOf(InlineImage("logo@x", "b1", "image/png", 10)), d.inlineImages)
     }
+
+    private fun identityApi(setAnswer: String, onSet: (JsonObject) -> Unit = {}) {
+        dispatcher.on("/jmap") { r ->
+            val calls = methodCalls(r)
+            if (calls[0].first == "Identity/get") {
+                json("""{"methodResponses":[["Identity/get",{"list":[{"id":"i9","email":"fremd@example.test","textSignature":"falsch"},
+                    {"id":"i1","name":"Alice","email":"alice@example.test","textSignature":"Gruß\nAlice"}]},"c0"]]}""")
+            } else {
+                onSet(calls[0].second)
+                json("""{"methodResponses":[["Identity/set",$setAnswer,"c0"]]}""")
+            }
+        }
+    }
+
+    @Test fun `Signatur kommt von der Identität am Server und wird dort gespeichert`() = runTest {
+        var set: JsonObject? = null
+        identityApi("""{"updated":{"i1":null}}""") { set = it }
+        assertEquals(Identity("i1", "Alice", "alice@example.test", "Gruß\nAlice"), client().identity())
+        client().setSignature("Neu")
+        assertEquals("{\"i1\":{\"textSignature\":\"Neu\"}}", set!!["update"].toString())
+    }
+
+    @Test fun `abgelehnte Signatur wird gemeldet`() = runTest {
+        identityApi("""{"notUpdated":{"i1":{"type":"forbidden"}}}""")
+        val e = runCatching { client().setSignature("Neu") }.exceptionOrNull()
+        assertTrue(e is ServerException)
+        assertTrue(e!!.message!!.contains("forbidden"))
+    }
 }

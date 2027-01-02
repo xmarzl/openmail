@@ -49,6 +49,27 @@ fun buildReply(original: EmailDetail, self: String, all: Boolean): OutgoingMail 
     )
 }
 
+/** Längste Signatur, die die Apps speichern. */
+const val SIGNATURE_MAX_CHARS = 2000
+
+/**
+ * Setzt die Signatur in einen neuen Entwurf: zwei Leerzeilen zum Schreiben, die übliche Trennzeile „-- “, die Signatur,
+ * darunter der bisherige Text (bei Antworten das Zitat). Ohne Signatur bleibt der Text unverändert.
+ */
+fun withSignature(body: String, signature: String): String {
+    val sig = signature.trim()
+    if (sig.isEmpty()) return body
+    val rest = body.trim('\n')
+    return "\n\n-- \n$sig" + if (rest.isEmpty()) "\n" else "\n\n$rest\n"
+}
+
+/** Entwurf zum Schreiben mit eingesetzter Signatur. Ohne Vorlage und ohne Signatur: null (leeres Fenster). */
+fun draftWithSignature(draft: OutgoingMail?, signature: String): OutgoingMail? = when {
+    signature.isBlank() -> draft
+    draft == null -> OutgoingMail(to = emptyList(), subject = "", body = withSignature("", signature))
+    else -> draft.copy(body = withSignature(draft.body, signature))
+}
+
 /** Zerlegt eine Eingabe wie "Anna <a@x.de>, b@y.de" in Adressen. Ungültige Einträge werden gemeldet. */
 fun parseAddresses(input: String): Pair<List<Address>, List<String>> {
     val ok = mutableListOf<Address>()

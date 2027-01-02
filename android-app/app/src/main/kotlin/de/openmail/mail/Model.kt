@@ -57,6 +57,9 @@ data class EmailDetail(
     val inlineImages: List<InlineImage> = emptyList(),
 )
 
+/** Absender-Identität des Kontos am Server. [textSignature] teilen sich alle OpenMail-Apps dieses Postfachs. */
+data class Identity(val id: String, val name: String?, val email: String, val textSignature: String)
+
 data class OutgoingMail(
     val to: List<Address>,
     val cc: List<Address> = emptyList(),

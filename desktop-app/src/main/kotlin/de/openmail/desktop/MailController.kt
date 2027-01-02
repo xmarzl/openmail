@@ -30,7 +30,9 @@ import de.openmail.mail.INLINE_IMAGES_MAX_COUNT
 import de.openmail.mail.INLINE_IMAGES_TOTAL_BYTES
 import de.openmail.mail.INLINE_IMAGE_MAX_BYTES
 import de.openmail.mail.THEME_SYSTEM
+import de.openmail.mail.SIGNATURE_MAX_CHARS
 import de.openmail.mail.buildReply
+import de.openmail.mail.draftWithSignature
 import de.openmail.mail.canEmpty
 import de.openmail.mail.isInlineImageType
 import de.openmail.mail.hostOf
@@ -150,6 +152,9 @@ data class UiState(
     val images: Map<String, ImageData> = emptyMap(),
     /** Ordner, für den gerade die Rückfrage „endgültig löschen?“ offen ist. */
     val confirmEmptyBoxId: String? = null,
+    /** Signatur des aktiven Kontos vom Server. Leer: keine. [signatureKey] zählt hoch, wenn sie neu vom Server kommt. */
+    val signature: String = "",
+    val signatureKey: Int = 0,
     val busy: Boolean = false,
     val error: String? = null,
     val info: String? = null,
@@ -388,6 +393,7 @@ class MailController(
                 unreadByAccount = patchedUnread(s.unreadByAccount, active, boxes),
             )
         }
+        loadSignature()
     }
 
     private fun patchedUnread(map: Map<String, Int>, account: String, boxes: List<Mailbox>): Map<String, Int> =
@@ -797,7 +803,31 @@ class MailController(
     // --- Schreiben -------------------------------------------------------------------------------------------
 
     fun compose(draft: OutgoingMail? = null) =
-        _state.update { it.copy(pane = Pane.Composing(draft, ++composeKey), error = null) }
+        _state.update { it.copy(pane = Pane.Composing(draftWithSignature(draft, it.signature), ++composeKey), error = null) }
+
+    /** Holt die Signatur des aktiven Kontos. Still: Ein Fehler (z. B. Konto ohne Identität) heißt nur „keine Signatur“. */
+    private fun loadSignature() {
+        val client = jmap ?: return
+        val account = _state.value.activeAccountId
+        scope.launch {
+            val text = try {
+                client.identity().textSignature
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ""
+            }
+            _state.update { if (it.activeAccountId == account) it.copy(signature = text, signatureKey = it.signatureKey + 1) else it }
+        }
+    }
+
+    /** Speichert die Signatur am Server. Sie gilt dann in allen OpenMail-Apps dieses Postfachs. */
+    fun saveSignature(text: String) = op {
+        val client = jmap ?: return@op
+        val clean = text.trim().take(SIGNATURE_MAX_CHARS)
+        client.setSignature(clean)
+        _state.update { it.copy(signature = clean, signatureKey = it.signatureKey + 1, info = if (clean.isEmpty()) "Signatur entfernt" else "Signatur gespeichert") }
+    }
 
     fun reply(all: Boolean) {
         val d = _state.value.detail ?: return

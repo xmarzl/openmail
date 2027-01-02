@@ -207,21 +207,43 @@ class JmapClient(
         }
     }
 
+    /** Die Absender-Identität des aktiven Kontos: die mit der eigenen Adresse, sonst die erste. Mit Signatur. */
+    suspend fun identity(): Identity {
+        val s = session()
+        val list = call(listOf(CORE, SUBMISSION), listOf(
+            "Identity/get" to buildJsonObject { put("accountId", s.acct()) },
+        ))[0].args.arr("list").map { it.jsonObject }
+        val o = list.firstOrNull { it.str("email").equals(s.username, ignoreCase = true) }
+            ?: list.firstOrNull() ?: throw ServerException("Keine Absender-Identität am Server")
+        return Identity(o.str("id").orEmpty(), o.str("name"), o.str("email").orEmpty(), o.str("textSignature").orEmpty())
+    }
+
+    /** Speichert die Signatur an der Absender-Identität am Server. Alle OpenMail-Apps dieses Postfachs lesen sie von dort. */
+    suspend fun setSignature(text: String) {
+        val s = session()
+        val id = identity().id
+        val r = call(listOf(CORE, SUBMISSION), listOf(
+            "Identity/set" to buildJsonObject {
+                put("accountId", s.acct())
+                putJsonObject("update") { putJsonObject(id) { put("textSignature", text.take(SIGNATURE_MAX_CHARS)) } }
+            },
+        ))
+        if ((r[0].args["updated"] as? JsonObject)?.containsKey(id) != true) {
+            throw ServerException("Signatur speichern abgelehnt (${notType(r[0].args, "notUpdated", id)})")
+        }
+    }
+
     /** Legt die Mail in Entwürfe an und sendet sie in einem Request. Danach liegt sie in Gesendet. */
     suspend fun send(mail: OutgoingMail) {
         val s = session()
         val boxes = mailboxes()
         val drafts = boxes.firstOrNull { it.role == "drafts" }?.id ?: throw ServerException("Ordner Entwürfe fehlt am Server")
         val sent = boxes.firstOrNull { it.role == "sent" }?.id ?: throw ServerException("Ordner Gesendet fehlt am Server")
-        val identities = call(listOf(CORE, SUBMISSION), listOf(
-            "Identity/get" to buildJsonObject { put("accountId", s.acct()) },
-        ))[0].args.arr("list").map { it.jsonObject }
-        val identity = identities.firstOrNull { it.str("email").equals(s.username, ignoreCase = true) }
-            ?: identities.firstOrNull() ?: throw ServerException("Keine Absender-Identität am Server")
+        val identity = identity()
         val from = buildJsonArray {
             add(buildJsonObject {
-                identity.str("name")?.takeIf { it.isNotBlank() }?.let { put("name", it) }
-                put("email", identity.str("email").orEmpty())
+                identity.name?.takeIf { it.isNotBlank() }?.let { put("name", it) }
+                put("email", identity.email)
             })
         }
         fun addrs(list: List<Address>) = buildJsonArray {
@@ -247,7 +269,7 @@ class JmapClient(
             "EmailSubmission/set" to buildJsonObject {
                 put("accountId", s.acct())
                 putJsonObject("create") {
-                    putJsonObject("s1") { put("emailId", "#e1"); put("identityId", identity.str("id").orEmpty()) }
+                    putJsonObject("s1") { put("emailId", "#e1"); put("identityId", identity.id) }
                 }
                 putJsonObject("onSuccessUpdateEmail") {
                     putJsonObject("#s1") {

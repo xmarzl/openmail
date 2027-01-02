@@ -53,6 +53,12 @@ Stand 30.12.2026. Gebaut und per Unit-Test geprüft. Auf Emulator und Gerät ung
 - Farbschema in den Einstellungen unter „Darstellung“: „Wie das Gerät“ (Vorgabe), „Hell“, „Dunkel“ (`AppSettings.theme`). Gilt auch für die HTML-Ansicht.
 - Auf einem Gerät ungeprüft. Die Desktop-App hat dieselben Funktionen (dort zeichnet die App die Bilder selbst). iOS fehlt noch.
 
+## Signatur (02.01.2027, Wunsch des Inhabers)
+- Die Signatur liegt am Mailserver an der Absender-Identität (JMAP `Identity`, Feld `textSignature`, RFC 8621). `JmapClient.identity()` liest sie, `setSignature` speichert sie. Nichts davon liegt auf dem Gerät.
+- Dadurch teilen sich alle OpenMail-Apps eines Postfachs dieselbe Signatur (Android, Desktop). Roundcube und andere IMAP-Programme speichern Signaturen in ihrer eigenen Datenbank und sehen diese nicht.
+- Neue Nachrichten und Antworten bekommen die Signatur mit der Trennzeile „-- “, bei Antworten über dem Zitat (`withSignature`, `draftWithSignature`). Nur Text, höchstens 2000 Zeichen.
+- Einstellen unter Einstellungen, „Signatur“. Gegen einen echten Stalwart ungeprüft (nur Test-Server). iOS fehlt noch.
+
 ## Speicheranzeige
 `JmapClient.quota()` fragt `Quota/get` (RFC 9425, Typ `octets`, Eintrag für das Konto) und liefert belegte Bytes und die Grenze, oder `null`.
 Dev-Instanz (Stalwart, 17.12.2026): Die Sitzung bietet `urn:ietf:params:jmap:quota` an (ja). `Quota/get` liefert dort aber eine leere Liste, weil für das Testkonto kein Kontingent gesetzt ist. Ergebnis: `null`, die Oberfläche zeigt dann „Für dieses Postfach ist kein Limit eingestellt. Der Platz endet erst, wenn die Festplatte des Servers voll ist.“ (Text geändert am 02.01.2027 auf Wunsch des Inhabers: „kein Limit“ war irreführend). Eine echte Zahl zeigt die App erst, wenn am Server ein Kontingent für das Postfach gesetzt ist.

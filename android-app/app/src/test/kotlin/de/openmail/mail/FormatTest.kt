@@ -67,4 +67,17 @@ class FormatTest {
         receivedAt = "2026-12-14T10:30:00Z", messageId = "<m2@x>", references = listOf("<m1@x>"), seen = true,
         mailboxIds = setOf("inbox"), text = "Zeile eins\nZeile zwei", html = null, attachments = emptyList(),
     )
+
+    @Test fun `Signatur steht mit Trennzeile über dem Zitat und fehlt, wenn keine gesetzt ist`() {
+        assertEquals("", withSignature("", "  "))
+        assertEquals("text", withSignature("text", ""))
+        assertEquals("\n\n-- \nGruß\nAlice\n", withSignature("", " Gruß\nAlice \n"))
+        assertEquals("\n\n-- \nGruß\n\nAm 1.1. schrieb Bob:\n> Hallo\n", withSignature("\n\nAm 1.1. schrieb Bob:\n> Hallo\n", "Gruß"))
+        assertEquals(null, draftWithSignature(null, ""))
+        assertEquals("\n\n-- \nGruß\n", draftWithSignature(null, "Gruß")!!.body)
+        val draft = OutgoingMail(to = listOf(Address(null, "bob@example.test")), subject = "S", body = "x")
+        assertEquals(draft, draftWithSignature(draft, ""))
+        assertEquals("\n\n-- \nGruß\n\nx\n", draftWithSignature(draft, "Gruß")!!.body)
+        assertEquals(draft.to, draftWithSignature(draft, "Gruß")!!.to)
+    }
 }

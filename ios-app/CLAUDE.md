@@ -30,7 +30,7 @@
 - Bundle-ID `de.openmail.ios` und der Name des Schlüsselbund-Eintrags nie ändern: sonst verlieren installierte Apps ihre Anmeldung.
 
 ## Offene Fragen
-- Nachziehen aus Android (02.01.2027): Bilder in HTML-Mails (eingebettete sofort, fremde nach „Bilder laden“), Anhangliste ohne eingebettete Bilder, „Leeren“ für Papierkorb und Spam. Hier bisher nur der neue Speichertext.
+- Nachziehen aus Android (02.01.2027): Bilder in HTML-Mails (eingebettete sofort, fremde nach „Bilder laden“), Anhangliste ohne eingebettete Bilder, „Leeren“ für Papierkorb und Spam, Farbschema, Signatur vom Server (`Identity.textSignature`). Hier bisher nur der neue Speichertext.
 - Kein echtes iPhone und kein echter Server geprüft. Liste in `docs/sicherheit.md`.
 - Verteilung braucht das Apple Developer Program (Inhaber). Bis dahin gibt es kein installierbares Paket. Siehe `docs/verteilung.md`.
 - Sofortige Meldung neuer Mails braucht Push (APNs) und einen Baustein am Server. Heute: Hintergrundabfrage, Zeitpunkt bestimmt iOS.
