@@ -65,6 +65,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@21                   # Beispiel macOS
 
 Die Debug-APK liegt danach unter `app/build/outputs/apk/debug/app-debug.apk`.
 Release (`./gradlew assembleRelease`) ist unsigniert. Signierschlüssel liegen nie im Repo.
+Ab Version 0.4.0 signiert der Release-Lauf bei GitHub (`.github/workflows/release.yml`) mit einem neuen Schlüssel aus den GitHub-Secrets (Entscheidung des Inhabers vom 02.01.2027). Zertifikat `CN=OpenMail`, SHA-256 beginnt mit `ba034c63`. Versionen bis 0.3.1 tragen den alten Schlüssel (`CN=OpenMail Android`): Android nimmt 0.4.0 nicht als Update darüber an, die alte App muss einmal deinstalliert werden. `release.sh` am eigenen Rechner darf für öffentliche Releases nur noch mit dem neuen Schlüssel laufen.
 
 ## Testen
 
